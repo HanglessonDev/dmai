@@ -1,0 +1,221 @@
+/* ==========================================================================
+   VTT — Componentes base (Tema Caverna)
+   ========================================================================== */
+
+/* ── Botões ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--vtt-space-2);
+  padding: var(--vtt-space-2) var(--vtt-space-4);
+  font-family: var(--vtt-font-sans);
+  font-size: var(--vtt-text-sm);
+  font-weight: var(--vtt-font-medium);
+  line-height: 1;
+  border: 1px solid var(--vtt-border);
+  border-radius: var(--vtt-radius-sm);
+  background-color: var(--vtt-bg-surface);
+  color: var(--vtt-text-main);
+  cursor: pointer;
+  transition: background-color var(--vtt-transition-fast), border-color var(--vtt-transition-fast), color var(--vtt-transition-fast);
+  text-decoration: none;
+}
+
+.btn:hover {
+  background-color: var(--vtt-bg-hover);
+  border-color: var(--vtt-border-hover);
+}
+
+.btn:focus-visible {
+  outline: none;
+  border-color: var(--vtt-border-focus);
+  box-shadow: 0 0 0 2px rgb(34 211 238 / 0.2);
+}
+
+.btn:active {
+  background-color: var(--vtt-bg-active);
+}
+
+.btn--primary {
+  background-color: var(--vtt-accent-primary);
+  color: var(--vtt-text-inverse);
+  border-color: var(--vtt-accent-primary);
+}
+
+.btn--primary:hover {
+  background-color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+.btn--secondary {
+  background-color: var(--vtt-bg-surface-2);
+  color: var(--vtt-text-main);
+  border-color: var(--vtt-border);
+}
+
+.btn--secondary:hover {
+  background-color: var(--vtt-bg-hover);
+}
+
+.btn--danger {
+  background-color: var(--vtt-accent-danger);
+  color: #ffffff;
+  border-color: var(--vtt-accent-danger);
+}
+
+.btn--danger:hover {
+  background-color: #fca5a5;
+}
+
+.btn--ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--vtt-text-muted);
+}
+
+.btn--ghost:hover {
+  background-color: var(--vtt-bg-surface-2);
+  color: var(--vtt-text-main);
+}
+
+.btn--icon {
+  padding: var(--vtt-space-2);
+  min-width: unset;
+  width: auto;
+}
+
+.btn--sm {
+  padding: var(--vtt-space-1) var(--vtt-space-3);
+  font-size: var(--vtt-text-xs);
+}
+
+.btn--lg {
+  padding: var(--vtt-space-3) var(--vtt-space-6);
+  font-size: var(--vtt-text-base);
+}
+
+/* ── Inputs ── */
+.input {
+  display: block;
+  width: 100%;
+  padding: var(--vtt-space-2) var(--vtt-space-3);
+  font-family: var(--vtt-font-sans);
+  font-size: var(--vtt-text-sm);
+  color: var(--vtt-text-main);
+  background-color: var(--vtt-bg-input);
+  border: 1px solid var(--vtt-border);
+  border-radius: var(--vtt-radius-sm);
+  transition: border-color var(--vtt-transition-fast), box-shadow var(--vtt-transition-fast);
+}
+
+.input::placeholder {
+  color: var(--vtt-text-dim);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--vtt-border-focus);
+  box-shadow: 0 0 0 2px rgb(34 211 238 / 0.1);
+}
+
+/* ── Labels ── */
+.label {
+  display: block;
+  font-family: var(--vtt-font-sans);
+  font-size: var(--vtt-text-xs);
+  font-weight: var(--vtt-font-medium);
+  color: var(--vtt-text-muted);
+  margin-bottom: var(--vtt-space-1);
+}
+
+/* ── Painéis ── */
+.panel {
+  background-color: var(--vtt-bg-surface);
+  border: 1px solid var(--vtt-border);
+  border-radius: var(--vtt-radius-md);
+  padding: var(--vtt-space-4);
+}
+
+.panel--elevated {
+  box-shadow: var(--vtt-shadow-md);
+}
+
+/* ── Cards ── */
+.card {
+  background-color: var(--vtt-bg-surface);
+  border: 1px solid var(--vtt-border);
+  border-radius: var(--vtt-radius-md);
+  padding: var(--vtt-space-4);
+}
+
+.card:hover {
+  border-color: var(--vtt-border-hover);
+}
+
+/* ── Títulos ── */
+.title {
+  font-family: var(--vtt-font-serif);
+  font-size: var(--vtt-text-2xl);
+  font-weight: var(--vtt-font-semibold);
+  color: var(--vtt-text-main);
+  margin: 0 0 var(--vtt-space-4) 0;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  font-family: var(--vtt-font-sans);
+  font-size: var(--vtt-text-sm);
+  font-weight: var(--vtt-font-medium);
+  color: var(--vtt-text-muted);
+  margin: 0 0 var(--vtt-space-2) 0;
+}
+
+/* ── Texto ── */
+.text-main { color: var(--vtt-text-main); }
+.text-muted { color: var(--vtt-text-muted); }
+.text-dim { color: var(--vtt-text-dim); }
+.text-accent { color: var(--vtt-text-accent); }
+
+/* ── Divisórias ── */
+.divider {
+  height: 1px;
+  background-color: var(--vtt-border);
+  border: none;
+  margin: var(--vtt-space-4) 0;
+}
+
+/* ── Badges ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  font-family: var(--vtt-font-sans);
+  font-size: var(--vtt-text-xs);
+  font-weight: var(--vtt-font-semibold);
+  border-radius: var(--vtt-radius-sm);
+  color: var(--vtt-text-inverse);
+}
+
+.badge--primary {
+  background-color: var(--vtt-accent-primary);
+}
+
+.badge--danger {
+  background-color: var(--vtt-accent-danger);
+}
+
+.badge--warning {
+  background-color: var(--vtt-accent-warning);
+  color: var(--vtt-text-inverse);
+}
+
+.badge--success {
+  background-color: var(--vtt-accent-success);
+  color: var(--vtt-text-inverse);
+}
+
+.badge--neutral {
+  background-color: var(--vtt-bg-surface-2);
+  color: var(--vtt-text-main);
+}

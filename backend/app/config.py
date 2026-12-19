@@ -1,0 +1,44 @@
+"""Configuração do servidor (ADR 0002: local-first, SQLite local / Postgres nuvem)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/config.py -> backend/ -> raiz do repo
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="VTT_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Módulos internos ativos (ADR 0001). Aceita lista ou "a,b".
+    enabled_modules: tuple[str, ...] = ("initiative",)
+
+    # "sqlite:///./vtt.db" no modo local; postgresql+psycopg://... na nuvem.
+    database_url: str = f"sqlite:///{BACKEND_ROOT / 'vtt.db'}"
+
+    frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
+    assets_dir: Path = BACKEND_ROOT / "assets"
+
+    # Um worker por container; escala horizontal por afinidade de sala.
+    max_connections: int = 200
+
+    @field_validator("enabled_modules", mode="before")
+    @classmethod
+    def _split_modules(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(part.strip() for part in value.split(",") if part.strip())
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

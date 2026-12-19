@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VTT — Tema Caverna (exemplo)</title>
+<link rel="stylesheet" href="css/design-tokens.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/vtt-components.css">
+<style>
+  .hero {
+    padding: var(--vtt-space-8);
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  .hero h1 {
+    font-family: var(--vtt-font-serif);
+    font-size: var(--vtt-text-3xl);
+    color: var(--vtt-text-main);
+    margin-bottom: var(--vtt-space-2);
+  }
+  .hero p {
+    color: var(--vtt-text-muted);
+    margin-bottom: var(--vtt-space-6);
+  }
+  .btn-group {
+    display: flex;
+    gap: var(--vtt-space-2);
+  }
+  .preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--vtt-space-4);
+    margin-top: var(--vtt-space-8);
+  }
+  .preview-card {
+    background: var(--vtt-bg-surface);
+    border: 1px solid var(--vtt-border);
+    border-radius: var(--vtt-radius-md);
+    padding: var(--vtt-space-4);
+  }
+  .preview-card h3 {
+    font-size: var(--vtt-text-sm);
+    color: var(--vtt-text-muted);
+    margin: 0 0 var(--vtt-space-2) 0;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .color-swatch {
+    width: 100%;
+    height: 64px;
+    border-radius: var(--vtt-radius-sm);
+    margin-bottom: var(--vtt-space-2);
+    border: 1px solid var(--vtt-border);
+  }
+</style>
+</head>
+<body class="vtt-app">
+  <header class="vtt-topbar">
+    <div class="vtt-topbar__brand">Caverna VTT</div>
+    <div class="vtt-topbar__actions">
+      <button class="btn btn--ghost btn--icon" title="Configurações">⚙</button>
+      <button class="btn btn--primary">Nova Campanha</button>
+    </div>
+  </header>
+
+  <div class="vtt-main">
+    <aside class="vtt-sidebar">
+      <nav class="vtt-nav">
+        <button class="nav-item nav-item--active" title="Mapa">🗺️</button>
+        <button class="nav-item" title="Fichas">👤</button>
+        <button class="nav-item" title="Diário">📔</button>
+        <button class="nav-item" title="Assets">🖼️</button>
+        <button class="nav-item" title="Iniciativa">⚔️</button>
+      </nav>
+    </aside>
+
+    <main class="vtt-canvas-area">
+      <canvas class="vtt-canvas"></canvas>
+      <div class="token token--selected" style="left: 200px; top: 150px;">G</div>
+      <div class="token token--gm-owner" style="left: 320px; top: 200px;">O</div>
+    </main>
+
+    <aside class="vtt-right-panel">
+      <div class="inspector">
+        <div class="inspector__section">
+          <div class="inspector__title">Token selecionado</div>
+          <label class="label">Nome</label>
+          <input type="text" class="input" value="Goblin Batedor">
+          <label class="label" style="margin-top: var(--vtt-space-4);">PV</label>
+          <input type="number" class="input" value="14">
+        </div>
+        <div class="inspector__section">
+          <div class="inspector__title">Ações rápidas</div>
+          <button class="btn btn--primary" style="width: 100%;" title="Rolar ataque">⚔️ Ataque</button>
+          <button class="btn btn--secondary" style="width: 100%; margin-top: var(--vtt-space-2);" title="Mover">👟 Mover</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="vtt-bottom-bar">
+    <div class="vtt-bottom-section">
+      <div class="dice-bar">
+        <button class="dice-btn">d4</button>
+        <button class="dice-btn">d6</button>
+        <button class="dice-btn">d8</button>
+        <button class="dice-btn">d10</button>
+        <button class="dice-btn">d12</button>
+        <button class="dice-btn">d20</button>
+        <button class="dice-btn">d%</button>
+      </div>
+      <input type="text" class="input dice-expression" placeholder="2d6 + 3">
+    </div>
+    <div class="vtt-bottom-section">
+      <div class="initiative">
+        <div class="initiative__item initiative__item--active">
+          <span class="initiative__number">1</span>
+          <span>Você</span>
+        </div>
+        <div class="initiative__item">
+          <span class="initiative__number">2</span>
+          <span>Goblin</span>
+        </div>
+      </div>
+      <div class="connection-status">
+        <span class="connection-dot"></span>
+        <span>Conectado</span>
+      </div>
+    </div>
+  </footer>
+
+  <section class="hero">
+    <h1>Sistema de Design "Caverna"</h1>
+    <p>Dark ultra-contraste · profissional · clean · flat · pouco round · elegante</p>
+    <div class="btn-group">
+      <button class="btn btn--primary">Ação primária</button>
+      <button class="btn btn--secondary">Secundária</button>
+      <button class="btn btn--danger">Perigo</button>
+      <button class="btn btn--ghost">Fantasma</button>
+    </div>
+    <div class="preview-grid">
+      <div class="preview-card">
+        <h3>Fundos</h3>
+        <div class="color-swatch" style="background: var(--vtt-bg-dark);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">--vtt-bg-dark</div>
+        <div class="color-swatch" style="background: var(--vtt-bg-surface);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">--vtt-bg-surface</div>
+        <div class="color-swatch" style="background: var(--vtt-bg-surface-2);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">--vtt-bg-surface-2</div>
+      </div>
+      <div class="preview-card">
+        <h3>Texto</h3>
+        <div style="color: var(--vtt-text-main); font-size: var(--vtt-text-sm);">Texto principal</div>
+        <div style="color: var(--vtt-text-muted); font-size: var(--vtt-text-sm);">Texto secundário</div>
+        <div style="color: var(--vtt-text-dim); font-size: var(--vtt-text-sm);">Texto dim</div>
+        <div style="color: var(--vtt-text-accent); font-size: var(--vtt-text-sm);">Destaque (cyan)</div>
+      </div>
+      <div class="preview-card">
+        <h3>Acentos</h3>
+        <div class="color-swatch" style="background: var(--vtt-accent-primary);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">Primário</div>
+        <div class="color-swatch" style="background: var(--vtt-accent-secondary);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">Secundário</div>
+        <div class="color-swatch" style="background: var(--vtt-accent-danger);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">Perigo</div>
+        <div class="color-swatch" style="background: var(--vtt-accent-warning);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">Aviso</div>
+        <div class="color-swatch" style="background: var(--vtt-accent-success);"></div>
+        <div style="font-size: var(--vtt-text-xs); color: var(--vtt-text-muted);">Sucesso</div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
