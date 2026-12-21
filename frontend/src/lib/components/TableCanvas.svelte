@@ -1,4 +1,6 @@
 <script>
+  import { Maximize, Grid } from "lucide-svelte";
+
   let { tokens = [], selectedId = $bindable(null) } = $props();
 
   const GRID = 64;
@@ -136,7 +138,9 @@
   </div>
 
   <div class="canvas-toolbar">
-    <button class="btn btn--ghost btn--sm" onclick={resetView} title="Centralizar">⤢</button>
+    <button class="btn btn--ghost btn--sm" onclick={resetView} title="Centralizar" aria-label="Centralizar visão">
+      <Maximize size={20} strokeWidth={2} />
+    </button>
     <span class="canvas-zoom">{Math.round(view.scale * 100)}%</span>
   </div>
 </main>

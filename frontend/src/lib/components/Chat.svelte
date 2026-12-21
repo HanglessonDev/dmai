@@ -1,4 +1,6 @@
 <script>
+  import { MessageCircle, Send } from "lucide-svelte";
+
   let { messages = [], onsend = () => {} } = $props();
 
   let draft = $state("");
@@ -48,7 +50,9 @@
         if (event.key === "Enter") submit();
       }}
     />
-    <button class="btn btn--primary btn--sm" onclick={submit}>Enviar</button>
+    <button class="btn btn--primary btn--sm" onclick={submit} aria-label="Enviar mensagem">
+      <Send size={20} strokeWidth={2} />
+    </button>
   </div>
 </div>
 
@@ -70,5 +74,10 @@
     font-family: var(--vtt-font-mono);
     font-size: var(--vtt-text-xs);
     color: var(--vtt-accent-warning);
+  }
+
+  .chat__input .btn {
+    padding: var(--vtt-space-2) var(--vtt-space-3);
+    gap: 0;
   }
 </style>

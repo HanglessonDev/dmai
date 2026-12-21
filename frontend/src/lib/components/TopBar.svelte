@@ -1,4 +1,6 @@
 <script>
+  import { Settings, Plus, Wifi } from "lucide-svelte";
+
   let { connection = "connecting" } = $props();
 
   const LABEL = {
@@ -21,10 +23,23 @@
 
   <div class="vtt-topbar__actions">
     <div class="connection-status" title={LABEL[connection] ?? connection}>
+      <Wifi size={20} strokeWidth={2} />
       <span class="connection-dot{DOT[connection] ?? ''}"></span>
       <span>{LABEL[connection] ?? connection}</span>
     </div>
-    <button class="btn btn--ghost btn--icon" title="Configurações">⚙</button>
-    <button class="btn btn--primary btn--sm">Nova Campanha</button>
+    <button class="btn btn--ghost btn--icon" title="Configurações" aria-label="Configurações">
+      <Settings size={20} strokeWidth={2} />
+    </button>
+    <button class="btn btn--primary btn--sm" aria-label="Nova Campanha">
+      <Plus size={20} strokeWidth={2} /> Nova Campanha
+    </button>
   </div>
 </header>
+
+<style>
+  .vtt-topbar__actions .btn--primary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vtt-space-2);
+  }
+</style>

@@ -75,11 +75,11 @@
   --vtt-font-semibold: 600;
   --vtt-font-bold: 700;
 
-  /* ── Z-index ── */
-  --vtt-z-canvas: 0;
-  --vtt-z-panel: 10;
-  --vtt-z-modal: 100;
-  --vtt-z-tooltip: 200;
+  /* ── Ícones ── */
+  --vtt-icon-xs: 14px;
+  --vtt-icon-sm: 16px;
+  --vtt-icon-md: 20px; /* padrão barras de ferramenta */
+  --vtt-icon-lg: 24px;
 }
 
 /* ── Modo escuro forçado (sempre) ── */

@@ -15,6 +15,7 @@
 | **Above VTT** | DDB import nativo, touch-first, p2p opcional, audio integrado | Código legado (jQuery), manutenção incerta |
 | **Dungeoneer** | 5e-focused, SRD integrado, encounter builder | Blank screen no map editor, iOS não suportado, Electron |
 | **Atlas VTT** | **Roda no Obsidian** (conhecimento + mesa unificados), open source | Dependente do Obsidian, early stage |
+| **Raccoon VTT** | **Mobile-first**, fog/vision/lighting, dice no servidor, desktop local-first | AGPL-3.0 (não serve como base de código), D&D 5.5e específico |
 
 **Padrão claro:** Os VTTs "pesados" (Foundry, Roll20, FGU) sofrem de **feature bloat + debt técnico**; os "leves" (Owlbear, Atlas) ganham por **time-to-first-roll** e simplicidade.
 
@@ -104,6 +105,16 @@
 ### 3.8 Documentação por papel (PlanarAlly)
 - Docs separam: Player → DM → Server Owner. "Learn section walks through a first session step by step."
 - **Copy:** Docs/tutorial *por jornada*, não por feature.
+
+### 3.9 Mobile-first + desktop local-first (Raccoon VTT)
+- **Feito para celular primeiro**: tablet, laptop e TV também, tudo em live sync. Cada dispositivo recebe apenas o que o DM revelou.
+- **Desktop app** roda servidor + Postgres próprio no PC do mestre; jogadores da mesma rede entram via QR code / link. Zero-config LAN.
+- **Fog of war + visão**: party vision com walls, doors, lights, darkvision, raised ground, weather.
+- **Tokens**: HP, conditions, elevation, lights, ride/carry/drag, movement tracking, traps, áreas de efeito com altura.
+- **Dice no servidor**: todos veem o mesmo resultado; ainda pode rolar dado físico e digitar o total.
+- **Mapas de várias fontes**: imagem, blank grid, starter maps, map builder, dungeon gerado, Universal VTT (Dungeondraft, Arkenforge...).
+- **Copy para seu app:** (a) **canvas touch-first desde o dia 1** (pinch/zoom, drag, long-press); (b) **desktop local-first como default** (servidor roda no PC do mestre, túnel/cloudflare para expor); (c) **fog/vision com modelo mental simples**: "Fog = ocultar, Light = revelar, Vision = interseção"; (d) **server-authoritative dice** (todos veem o mesmo resultado).
+- **Nota de licença:** Raccoon VTT é **AGPL-3.0** e stack **Node/Fastify/React/Konva/Postgres** — serve como **referência de produto/features apenas**, não como base de código. O dmai continua FastAPI + Python (ADR 0001/0002).
 
 ---
 
@@ -210,6 +221,7 @@
 - **Dungeoneer** (`F:\GitHub\Python\vtt-study\Dungeoneer`): iOS gap, map editor blank screen, encounter builder.
 - **Owlbear Rodeo Docs**: Rooms/Scenes/Images/Fog/Drawing/Text — IA simples e declarativa.
 - **r/VTT top posts**: Atlas VTT (Obsidian integration), Adunata (2D+3D), BirdieMaps (map maker).
+- **Raccoon VTT** (`https://github.com/jwhitlow45/raccoon-vtt`): mobile-first, desktop local-first (QR code LAN), fog/vision/lighting, server-authoritative dice, Universal VTT map import, AGPL-3.0 — **referência de produto/features, não de código**.
 
 ---
 

@@ -1,5 +1,6 @@
 <script>
   import { DICE, roll } from "../dice.js";
+  import { Dice2 } from "lucide-svelte";
 
   let { onroll = () => {} } = $props();
 
@@ -45,7 +46,9 @@
       aria-label="Expressão de dados"
       aria-invalid={error ? "true" : "false"}
     />
-    <button class="btn btn--primary btn--sm" onclick={submit}>Rolar</button>
+    <button class="btn btn--primary btn--sm" onclick={submit} aria-label="Rolar dados">
+      <Dice2 size={20} strokeWidth={2} /> Rolar
+    </button>
   </div>
 
   {#if error}
