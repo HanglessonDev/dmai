@@ -69,10 +69,10 @@ backend/app/modules/dice/
 ```
 
 **Rotas (prefixo `/api/modules/dice`):**
-- `POST /roll` - rola (REST; `{"expr", "author"?, "visibility"?}`)
-- `GET  /rolls?limit=50&before_id=` - histórico persistido (mais novo primeiro)
-- `GET  /rolls/{id}` - um envelope
-- `GET  /rolls/{id}/verify` - revalida o record com a seed (`{ok, problems, warnings}`)
+- `POST /roll` - rola (REST; `{"expr", "author"?, "visibility"?}`; `gm_only` exige GM)
+- `GET  /rolls?limit=50&before_id=` - histórico persistido (mais novo primeiro; jogador não recebe `gm_only`)
+- `GET  /rolls/{id}` - um envelope (`gm_only` = 404 para jogador)
+- `GET  /rolls/{id}/verify` - revalida o record com a seed (`{ok, problems, warnings}`; `gm_only` = 404 para jogador)
 - `GET  /packs` - biblioteca/versão/packs carregados
 
 **Estado:** `app.state.dice: DiceService` (API pública para outros módulos).
@@ -82,11 +82,31 @@ validação consultiva de sintaxe.
 
 **Frontend dice:** `frontend/src/lib/dice-animation.js` (animação 2D determinística),
 `frontend/src/lib/components/DiceTray2D.svelte` (usa animação 2D, sem RNG, valor final
-sempre do record).
+sempre do record). O papel GM/jogador vem de `frontend/src/lib/stores/auth.svelte.js`;
+o `DiceBar` mostra o toggle **“Só para mim”** só para GM e o `RollFeed` marca `gm_only`.
 
 ---
 
 ## Core (`backend/app/core/`)
+
+### Papéis / autenticação de GM (`auth.py`)
+
+Camada única e reutilizável por qualquer módulo (dados, chat sussurrado, fog etc.):
+
+- `AuthService` (`app.state.auth`): senha do Mestre definida **uma vez** pela UI no
+  computador do servidor (localhost; mín. 4 caracteres), hash PBKDF2-SHA256 persistido
+  na tabela `core_auth` (SQLite via `sqlite3`; fallback em memória se o banco não for
+  SQLite). Sem variável de ambiente obrigatória.
+- Login emite cookie `vtt_gm_session` HttpOnly/SameSite=Lax assinado com HMAC-SHA256.
+- `request_is_gm(request) -> bool` para rotas REST; no WebSocket o papel é fixado no
+  `Hub.connect(websocket, role="gm"|"player")` a partir do cookie e consultado por
+  `Hub.role_of(websocket)`.
+- Rotas core: `GET /api/auth/session` (`{role, gm_configured, setup_allowed}`),
+  `POST /api/auth/gm/setup`, `POST /api/auth/gm/login`, `POST /api/auth/gm/logout`.
+- Para restringir broadcast a um papel: `hub.broadcast(msg, roles={"gm"})`.
+- **Frontend:** `lib/stores/auth.svelte.js` espelha a sessão; `TopBar.svelte` concentra
+  o modal de senha/entrar/sair. Ao trocar de papel, `App.svelte` reabre o WS e recarrega
+  o histórico.
 
 ### Registry (`registry.py`)
 
@@ -119,10 +139,11 @@ Handlery recebem: `(payload: dict, websocket, app)`
 
 Conexão única por jogador. O `Hub` gerencia:
 
-- `connect()` — aceita, adiciona ao set
-- `disconnect()` — remove
-- `broadcast(message)` — envia para todos (exceto excluído)
-- `send(ws, message)` — envia a um cliente
+- `connect(ws, role="player")` - aceita, adiciona ao set e registra o papel
+- `disconnect()` - remove (cliente e papel)
+- `role_of(ws)` - papel da conexão (`"gm"` / `"player"`)
+- `broadcast(message, exclude=None, roles=None)` - envia para todos ou só para os papéis em `roles` (ex.: `roles={"gm"}`)
+- `send(ws, message)` - envia a um cliente
 
 **Mensagens (JSON):**
 
@@ -138,6 +159,9 @@ Cliente → servidor:
 ```json
 {"type": "dice.roll", "request_id": "c-1", "expr": "2d6+1", "visibility": "public"}
 ```
+
+`visibility` pode ser `"gm_only"`: só aceito de conexão GM e o `dice.result` é
+entregue apenas a conexões GM (`hub.broadcast(..., roles={"gm"})`).
 
 ---
 
@@ -157,8 +181,8 @@ class Settings(BaseSettings):
     max_connections: int = 200
 ```
 
-Rotas core: `GET /api/health` (módulos montados + conexões) e `GET /api/config`
-(`{"dice_3d": ...}`).
+Rotas core: `GET /api/health` (módulos montados + conexões), `GET /api/config`
+(`{"dice_3d": ...}`) e `/api/auth/*` (sessão/papéis do Mestre; ver Core).
 
 ---
 
