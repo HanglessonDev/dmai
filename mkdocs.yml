@@ -1,0 +1,31 @@
+site_name: Caverna VTT
+site_description: Virtual TableTop project
+
+nav:
+  - Home: index.md
+  - Arquitetura:
+    - Visão Geral: architecture/overview.md
+    - Core: architecture/core.md
+    - Módulos: architecture/modules.md
+  - Desenvolvimento: development.md
+  - Especificações:
+    - Módulo Dice: specs/0001-modulo-dice.md
+  - ADRs: adr/README.md
+  - Pesquisa: research/README.md
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.arithmatex
+  - pymdownx.highlight
+
+plugins:
+  - search

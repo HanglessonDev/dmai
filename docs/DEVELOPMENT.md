@@ -144,16 +144,32 @@ VTT_DICE_3D=auto
 
 ## Papéis (Mestre/Jogador)
 
-A camada fica no core (`backend/app/core/auth.py`), não no módulo dice:
+A camada fica em `backend/app/core/auth.py`, independentemente do módulo dice:
 
-- a senha do Mestre é definida uma vez pela UI no computador do servidor (localhost);
-  fica com hash PBKDF2 na tabela `core_auth` do SQLite (`database_url`);
-- o login emite o cookie HttpOnly assinado `vtt_gm_session`; o papel da conexão WS é
+- senha do Mestre definida uma vez pela UI no computador do servidor (localhost);
+  hash PBKDF2 na tabela `core_auth` do SQLite;
+- login emite cookie HttpOnly assinado `vtt_gm_session`; papel da conexão WS
   registrado no `Hub` (`role_of`, `broadcast(roles=...)`);
-- não há variável de ambiente nova nem edição de config.
+- sem variável de ambiente nova nem edição de config.
 
-Testes: `backend/tests/test_auth.py` (sessão/papéis) e
-`backend/tests/test_dice_private.py` (isolamento de `gm_only` em WS/REST).
+**Testes:** `backend/tests/test_auth.py` (sessão/papéis) e
+`backend/tests/test_dice_private.py` (isolamento de `gm_only` em WS/REST)
+
+## Navegar a documentação
+
+A documentação está organizada em MkDocs em `mkdocs.yml`:
+
+```bash
+pip install mkdocs mkdocs-material  # primeira vez
+mkdocs serve                      # servidor local em http://127.0.0.1:8000
+mkdocs build                      # gera site em site/
+```
+
+**Estrutura:**
+- `docs/architecture/` — API de código e fluxo de dados
+- `docs/specs/` — especificações de features
+- `docs/adr/` — registros de decisão
+- `docs/research/` — pesquisas e benchmark
 
 ---
 
