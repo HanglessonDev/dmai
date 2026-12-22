@@ -6,7 +6,7 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ## [Unreleased]
 
-### (sem commit) — Módulo `dice` (spec 0001, F1–F3)
+### `a1f9eff` — Módulo `dice` (spec 0001, F1–F3)
 
 **backend/**
 - `app/modules/dice/` — módulo server-authoritative: `ports.py` (`DiceEngine` Protocol +
