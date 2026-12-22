@@ -35,3 +35,6 @@ tinta-vermelha-aventura-dnd.pdf
 
 # Processos do dev local (scripts/dev.py)
 .vtt-dev-pids
+
+# MkDocs build output
+site/
