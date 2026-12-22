@@ -17,9 +17,10 @@ install:
 build:
 	cd frontend && npm run build
 
-# Testes do backend
+# Testes do backend + funções puras do frontend
 test:
 	uv run --directory backend pytest
+	cd frontend && npm test
 
 # Limpa artifacts (node_modules, dist, .venv cache)
 clean: stop

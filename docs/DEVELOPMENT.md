@@ -2,10 +2,28 @@
 
 ## Pré-requisitos
 
-- **Python 3.12+** (`python --version`)
+- **Python 3.13+** (`python --version`) — exigido pelo `astragal` (módulo dice)
 - **Node.js 24+** (`node --version`)
 - **npm** ou **pnpm** (pnpm é preferido, versão 11+)
 - **uv** (gerenciador de dependências) — `uv --version`
+
+### Python com pyenv
+
+A versão fica em `backend/.python-version` (hoje `3.13.12`), lida pelo pyenv **e** pelo uv.
+
+```bash
+pyenv install 3.13.12
+cd backend && pyenv local 3.13.12   # grava backend/.python-version
+uv sync                             # uv usa o interpretador do pyenv
+```
+
+Se o uv tentar baixar um Python próprio em vez de usar o do pyenv:
+
+```bash
+UV_PYTHON_PREFERENCE=only-system uv sync
+# ou aponte direto:
+uv sync --python "$(pyenv prefix)/python.exe"
+```
 
 ---
 
@@ -15,7 +33,7 @@
 make dev        # sobe backend (:8000) + frontend (:5173)
 make stop       # para tudo (via PID file)
 make build      # build estático do frontend
-make test       # pytest no backend
+make test       # pytest no backend + vitest nas funções puras do frontend
 make install    # instala dependências (uv sync + npm install)
 make clean      # remove node_modules, dist, .venv cache
 ```
@@ -69,8 +87,13 @@ Abra no navegador:
 ### 3. Testes
 
 ```bash
-# unitários
-uv run pytest --directory backend
+make test                                  # backend + frontend
+
+# só backend
+uv run --directory backend pytest
+
+# só frontend (vitest: dice-format.js)
+cd frontend && npm test
 
 # com coverage
 uv run pytest --directory backend --cov=backend/app --cov-report=term-missing
@@ -109,11 +132,14 @@ uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 Criar `.env` em `backend/`:
 
 ```env
-VTT_ENABLED_MODULES=initiative
+VTT_ENABLED_MODULES=initiative,dice
 VTT_DATABASE_URL=sqlite:///backend/vtt.db
 VTT_FRONTEND_DIST=/caminho/absoluto/para/frontend/dist
 VTT_ASSETS_DIR=backend/assets
 VTT_MAX_CONNECTIONS=200
+VTT_DICE_MAX_DICE=100
+VTT_DICE_RATE_LIMIT=10/10s
+VTT_DICE_3D=auto
 ```
 
 ---

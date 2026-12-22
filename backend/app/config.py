@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,7 +21,12 @@ class Settings(BaseSettings):
     )
 
     # Módulos internos ativos (ADR 0001). Aceita lista ou "a,b".
-    enabled_modules: tuple[str, ...] = ("initiative",)
+    enabled_modules: tuple[str, ...] = ("initiative", "dice")
+
+    # Módulo dice (spec 0001, §6.8)
+    dice_max_dice: int = 100
+    dice_rate_limit: str = "10/10s"
+    dice_3d: Literal["off", "on", "auto"] = "auto"
 
     # "sqlite:///./vtt.db" no modo local; postgresql+psycopg://... na nuvem.
     database_url: str = f"sqlite:///{BACKEND_ROOT / 'vtt.db'}"

@@ -9,11 +9,14 @@
     turnIndex = 0,
     onroll = () => {},
     onnext = () => {},
+    rollBusy = false,
+    rollError = "",
+    rollDisabled = false,
   } = $props();
 </script>
 
 <footer class="vtt-bottom-bar">
-  <DiceBar {onroll} />
+  <DiceBar onsend={onroll} busy={rollBusy} error={rollError} disabled={rollDisabled} />
   <Initiative items={initiative} {turnIndex} {onnext} />
   <button class="btn btn--secondary btn--sm" onclick={onnext} title="Próximo turno">
     <SkipForward size={20} strokeWidth={2} /> Próximo

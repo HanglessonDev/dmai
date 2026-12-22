@@ -32,3 +32,6 @@ tinta-vermelha-aventura-dnd.pdf
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+
+# Processos do dev local (scripts/dev.py)
+.vtt-dev-pids

@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-O Caverna VTT é um VTT auto-hospedado escrito em **FastAPI + Python 3.12**. A arquitetura é **monolítica modular** (ADR 0001): módulos internos com fronteiras claras, que podem ser ativados/desativados via configuração.
+O Caverna VTT é um VTT auto-hospedado escrito em **FastAPI + Python 3.13**. A arquitetura é **monolítica modular** (ADR 0001): módulos internos com fronteiras claras, que podem ser ativados/desativados via configuração.
 
 - **Backend:** `backend/app/` — FastAPI, WebSocket, dispatcher de eventos
 - **Frontend:** `frontend/src/` — Svelte 5 + Tailwind (design system "Caverna")
@@ -48,12 +48,37 @@ backend/app/modules/initiative/
 ```
 
 **Rotas:**
-- `GET  /api/modules/initiative/entries` — lista
-- `POST /api/modules/initiative/entries` — cria
-- `DELETE /api/modules/initiative/entries/{id}` — remove
-- `POST /api/modules/initiative/next` — próximo turno
+- `GET  /api/modules/initiative/entries` - lista
+- `POST /api/modules/initiative/entries` - cria
+- `DELETE /api/modules/initiative/entries/{id}` - remove
+- `POST /api/modules/initiative/next` - próximo turno
 
 **Estado:** `app.state.initiative: InitiativeState` (em memória)
+
+### Módulo `dice` (spec 0001)
+
+```
+backend/app/modules/dice/
+├── __init__.py     # Module + register(): rotas REST, handler WS dice.roll, app.state.dice (composition root)
+├── ports.py        # DiceEngine (Protocol), EngineError, VerifyResult — contrato do domínio
+├── service.py      # DiceService: roll / history / verify / info (depende só do port)
+├── engine.py       # adapter do astragal (único arquivo que importa a lib)
+├── models.py       # RollEnvelope, DieView, DiceError, DiceErrorCode
+├── store.py        # SQLite (aiosqlite) dono de dice_rolls + fallback em memória
+└── limits.py       # guardas: expressão, dados, faces, termos, rate limit, 64 KB
+```
+
+**Rotas (prefixo `/api/modules/dice`):**
+- `POST /roll` - rola (REST; `{"expr", "author"?, "visibility"?}`)
+- `GET  /rolls?limit=50&before_id=` - histórico persistido (mais novo primeiro)
+- `GET  /rolls/{id}` - um envelope
+- `GET  /rolls/{id}/verify` - revalida o record com a seed (`{ok, problems, warnings}`)
+- `GET  /packs` - biblioteca/versão/packs carregados
+
+**Estado:** `app.state.dice: DiceService` (API pública para outros módulos).
+O módulo é dono da tabela `dice_rolls`; o record `astragal-record/1` é a fonte de
+verdade. O cliente nunca calcula resultado — `frontend/src/lib/dice.js` só faz
+validação consultiva de sintaxe.
 
 ---
 
@@ -99,8 +124,15 @@ Conexão única por jogador. O `Hub` gerencia:
 
 ```json
 {"type": "chat", "text": "oi", "author": "Jogador"}
-{"type": "roll", "expression": "2d6+1", "total": 7, "rolls": [3, 4]}
 {"type": "welcome", "text": "Conectado ao servidor."}
+{"type": "dice.result", "request_id": "c-1", "author": "Jogador", "visibility": "public", "roll": { "...": "RollEnvelope" }}
+{"type": "dice.error", "request_id": "c-1", "code": "invalid_formula", "message": "...", "position": 3}
+```
+
+Cliente → servidor:
+
+```json
+{"type": "dice.roll", "request_id": "c-1", "expr": "2d6+1", "visibility": "public"}
 ```
 
 ---
@@ -111,12 +143,18 @@ Variáveis `VTT_*` via `.env`:
 
 ```python
 class Settings(BaseSettings):
-    enabled_modules: tuple[str, ...] = ("initiative",)  # módulos ativos
-    database_url: str = "sqlite:///backend/vtt.db"       # local / Postgres
-    frontend_dist: Path = <repo>/frontend/dist           # build estático
-    assets_dir: Path = backend/assets                     # mapas, tokens
+    enabled_modules: tuple[str, ...] = ("initiative", "dice")  # módulos ativos
+    dice_max_dice: int = 100                               # guarda do dice
+    dice_rate_limit: str = "10/10s"                        # token bucket por conexão
+    dice_3d: Literal["off", "on", "auto"] = "auto"         # exposto em /api/config
+    database_url: str = "sqlite:///backend/vtt.db"         # local / Postgres
+    frontend_dist: Path = <repo>/frontend/dist             # build estático
+    assets_dir: Path = backend/assets                      # mapas, tokens
     max_connections: int = 200
 ```
+
+Rotas core: `GET /api/health` (módulos montados + conexões) e `GET /api/config`
+(`{"dice_3d": ...}`).
 
 ---
 
@@ -137,10 +175,11 @@ frontend/src/*.svelte → frontend/dist/ → servido por FastAPI StaticFiles
 
 ## Fluxo de dados típico
 
-1. **Cliente** → WebSocket envia `{"type": "dice", "expr": "2d6+1"}`
-2. **Backend** → `dispatcher.dispatch("dice", ...)` 
-3. **Handler dice** → rola dados server-side, retorna `{"type": "roll", ...}`
-4. **Broadcast** → todos recebem resultado idêntico
+1. **Cliente** → WebSocket envia `{"type": "dice.roll", "request_id": "c-1", "expr": "2d6+1"}`
+2. **Backend** → `dispatcher.dispatch("dice.roll", ...)`
+3. **Handler do módulo dice** → valida guardas, chama o astragal, persiste em SQLite
+4. **Broadcast** → todos recebem `dice.result` com o mesmo record (fonte de verdade)
+5. **Erro** → só quem pediu recebe `dice.error` (sem broadcast, sem persistir)
 
 ---
 

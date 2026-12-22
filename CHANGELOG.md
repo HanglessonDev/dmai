@@ -6,9 +6,40 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ## [Unreleased]
 
+### (sem commit) — Módulo `dice` (spec 0001, F1–F3)
+
+**backend/**
+- `app/modules/dice/` — módulo server-authoritative: `ports.py` (`DiceEngine` Protocol +
+  `EngineError`/`VerifyResult`), `engine.py` (adapter astragal 0.1.0, packs `SHIPPED`),
+  `service.py` (`DiceService` em `app.state.dice`, depende só do port), `models.py`
+  (`RollEnvelope`/`DieView`/`DiceError`), `store.py` (SQLite via `aiosqlite` + fallback
+  em memória, atrás de `RollStore` Protocol), `limits.py` (200 chars, 100 dados, 1000
+  faces, 20 termos, 10/10s, 64 KB)
+- Rotas REST `/api/modules/dice/{roll,rolls,rolls/{id},rolls/{id}/verify,packs}`
+- WS `dice.roll` → broadcast `dice.result` (mesmo record persistido); erros só para quem
+  pediu (`dice.error` com `code`/`position`); rate limit por conexão
+- `app/config.py` — `dice_max_dice`, `dice_rate_limit`, `dice_3d`; `enabled_modules` agora
+  inclui `dice`; `GET /api/config`; dependências `astragal==0.1.0` + `aiosqlite`
+- Testes: `test_dice_engine.py`, `test_dice_limits.py`, `test_dice_ws.py`,
+  `test_dice_store.py`, `test_dice_verify.py`, `test_dice_architecture.py` (fronteira:
+  só `engine.py` importa `astragal`, só `store.py` importa `aiosqlite`; serviço roda com
+  engine falso via port) + `conftest.py`
+
+**frontend/**
+- `lib/dice.js` — sobe para validação consultiva (sem RNG); `lib/dice-format.js` (funções
+  puras); `lib/stores/rolls.svelte.js` (estado + `applyResult`/`replaceHistory`)
+- `DiceBar.svelte` — envia `dice.roll` (spinner/estado "rolando", erro inline, offline
+  desabilita), `RollFeed.svelte` + `DiceTray2D.svelte` (2D CSS pousa no valor do record,
+  `aria-live`, `prefers-reduced-motion`), aba "Rolagens" no `RightPanel`
+- `App.svelte` — resultado via WS, histórico em `GET /rolls` na reconexão; sem RNG local
+- `vitest` + `src/lib/dice-format.test.js`; `make test` roda pytest + vitest
+
+**docs/**
+- `docs/specs/0001-modulo-dice.md` aprovada (Q1–Q10 decididas; F4/3D adiada)
+- `ARCHITECTURE.md` / `DEVELOPMENT.md` atualizados (módulo dice, WS, config, testes)
+
 **Próximos passos planejados:**
-- Conectar frontend ao backend (WebSocket + rotas reais)
-- Fase 1: Registry + módulo `initiative` (já implementado)
+- Fase 4 do dice: renderer 3D atrás de `VTT_DICE_3D` (`@planarally/dice` + snap, spike)
 - Fase 2: Pacotes de conteúdo JSON + checksum
 - Fase 3: Mods externos (zip + modApi)
 

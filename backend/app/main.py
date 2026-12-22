@@ -16,14 +16,14 @@ from fastapi.staticfiles import StaticFiles
 from app.config import Settings, get_settings
 from app.core.events import EventDispatcher
 from app.core.registry import Registry, build_registry
-from app.modules import initiative
+from app.modules import dice, initiative
 from app.ws import Hub
 
 log = logging.getLogger(__name__)
 
 
 def default_modules():
-    return [initiative.module]
+    return [initiative.module, dice.module]
 
 
 def register_builtin_events(dispatcher: EventDispatcher) -> None:
@@ -89,6 +89,10 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
             "modules": app.state.mounted_modules,
             "connections": app.state.hub.count,
         }
+
+    @app.get("/api/config", tags=["core"])
+    def public_config() -> dict[str, object]:
+        return {"dice_3d": settings.dice_3d}
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:

@@ -1,6 +1,7 @@
 <script>
   import Inspector from "./Inspector.svelte";
   import Chat from "./Chat.svelte";
+  import RollFeed from "./RollFeed.svelte";
 
   let {
     token = null,
@@ -9,34 +10,35 @@
     onsend = () => {},
     onquickroll = () => {},
   } = $props();
+
+  const TABS = [
+    { id: "inspector", label: "Inspetor" },
+    { id: "chat", label: "Chat" },
+    { id: "rolls", label: "Rolagens" },
+  ];
 </script>
 
 <aside class="vtt-right-panel">
   <div class="panel-tabs" role="tablist">
-    <button
-      class="panel-tab"
-      class:panel-tab--active={tab === "inspector"}
-      role="tab"
-      aria-selected={tab === "inspector"}
-      onclick={() => (tab = "inspector")}
-    >
-      Inspetor
-    </button>
-    <button
-      class="panel-tab"
-      class:panel-tab--active={tab === "chat"}
-      role="tab"
-      aria-selected={tab === "chat"}
-      onclick={() => (tab = "chat")}
-    >
-      Chat
-    </button>
+    {#each TABS as item (item.id)}
+      <button
+        class="panel-tab"
+        class:panel-tab--active={tab === item.id}
+        role="tab"
+        aria-selected={tab === item.id}
+        onclick={() => (tab = item.id)}
+      >
+        {item.label}
+      </button>
+    {/each}
   </div>
 
   {#if tab === "inspector"}
     <Inspector {token} onturn={onquickroll} />
-  {:else}
+  {:else if tab === "chat"}
     <Chat {messages} {onsend} />
+  {:else}
+    <RollFeed />
   {/if}
 </aside>
 
