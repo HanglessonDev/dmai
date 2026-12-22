@@ -6,7 +6,7 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ## [Unreleased]
 
-### (sem commit) — F4: animação 2D determinística no DiceTray2D
+### `c3ae79a` — F4: animação 2D determinística no DiceTray2D
 
 **frontend/**
 - `lib/dice-animation.js` — lógica determinística da animação: `parseSides`, `coprimeStrides`,
