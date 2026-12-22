@@ -6,7 +6,44 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ## [Unreleased]
 
-### `c3ae79a` — F4: animação 2D determinística no DiceTray2D
+---
+
+### `6bd99ac` — Papéis GM/jogador no core + rolagens privadas (`gm_only`)
+
+**backend/**
+- `app/core/auth.py` (novo) — camada reutilizável de papéis: senha do Mestre definida
+  via localhost (PBKDF2-SHA256 persistido em `core_auth`), cookie HttpOnly assinado
+  (`vtt_gm_session`), rotas `/api/auth/session`, `/api/auth/gm/{setup,login,logout}`,
+  `request_is_gm(request)`; fallback em memória para banco não-SQLite.
+- `app/ws.py` — `Hub` com papel por conexão: `connect(role=...)`, `role_of(ws)` e
+  `broadcast(..., roles=...)` para restringir eventos a um papel.
+- `app/main.py` — instancia `AuthService` em `app.state.auth`, registra rotas de auth e
+  conecta o WS com papel `gm`/`player` lido do cookie.
+- `app/modules/dice/` — `service.py` aceita `public` e `gm_only` e filtra histórico/
+  get/verify por `include_private`; `store.py` lista só públicas quando pedido;
+  `__init__.py` bloqueia `gm_only` de jogador em WS/REST e faz broadcast só para GM.
+- Testes: `test_auth.py` e `test_dice_private.py` (isolamento WS/REST, jogador não pode
+  pedir, paginação filtra privadas, persistência após restart) + ajustes em
+  `test_dice_engine.py`/`test_dice_verify.py` e `dice-animation.test.js` (independência
+  de dados).
+
+**frontend/**
+- `lib/stores/auth.svelte.js` (novo) — estado do papel/sessão (`gm`/`player`).
+- `TopBar.svelte` — seletor Jogador/Mestre + modal para definir senha (localhost) ou
+  entrar/sair como Mestre.
+- `DiceBar.svelte` / `BottomBar.svelte` — toggle **“Só para mim”** (`gm_only`) visível
+  só para GM; envia `visibility` no `dice.roll`.
+- `RollFeed.svelte` — badge/cartão “Só para o mestre” para rolagens privadas.
+- `App.svelte` / `ws.js` — reabre o WS e recarrega histórico ao trocar de papel
+  (`reconnect`); `rolls.svelte.js` atualiza `latest` no `replaceHistory`.
+
+**docs/**
+- `docs/specs/0001-modulo-dice.md` (Q4/Q11, segurança, rotas, WS, testes),
+  `ARCHITECTURE.md` (core auth, Hub com papéis), `DEVELOPMENT.md`, `README.md`.
+
+---
+
+### `c3ae79a` - F4: animação 2D determinística no DiceTray2D
 
 **frontend/**
 - `lib/dice-animation.js` — lógica determinística da animação: `parseSides`, `coprimeStrides`,
