@@ -2,9 +2,8 @@
 """Sobe backend (FastAPI/uvicorn) e frontend (Vite) com um comando.
 
 Uso:
-    python scripts/dev.py
-    python scripts/dev.py --port 8010
-    python scripts/dev.py --no-frontend
+    python scripts/dev.py              # subir servidores
+    python scripts/dev.py --stop       # parar servidores
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
+PID_FILE = ROOT / ".vtt-dev-pids"
 
 PREFIX_COLOR = {"api": "\033[36m", "web": "\033[35m", "dev": "\033[2m"}
 RESET = "\033[0m"
@@ -80,6 +80,7 @@ def launch(name: str, argv: list[str], cwd: Path) -> subprocess.Popen:
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
+    """Mata a árvore inteira de processos filhos."""
     if proc.poll() is not None:
         return
     if os.name == "nt":
@@ -89,9 +90,50 @@ def kill_tree(proc: subprocess.Popen) -> None:
         )
     else:
         try:
+            os.setpgid(proc.pid, os.getpgid(proc.pid))
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
         except ProcessLookupError:
             pass
+
+
+def save_pid() -> None:
+    """Salva PID atual em arquivo para uso por make stop."""
+    PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+
+
+def unload_pid() -> None:
+    """Remove o arquivo de PID."""
+    PID_FILE.unlink(missing_ok=True)
+
+
+def stop_services() -> int:
+    """Para serviços usando o PID salvo."""
+    if not PID_FILE.exists():
+        print("Nenhum servidor em execução (arquivo .vtt-dev-pids não encontrado)")
+        return 0
+
+    try:
+        pid = int(PID_FILE.read_text(encoding="utf-8").strip())
+    except ValueError:
+        print("PID inválido no arquivo")
+        PID_FILE.unlink(missing_ok=True)
+        return 1
+
+    if os.name == "nt":
+        result = subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        if result.returncode == 0:
+            print(f"servidores parados (PID {pid})")
+        else:
+            print(f"processo {pid} não encontrado ou já parado")
+    else:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+            print(f"servidores parados (PID {pid})")
+        except ProcessLookupError:
+            print(f"processo {pid} não encontrado")
+
+    unload_pid()
+    return 0
 
 
 def main() -> int:
@@ -99,11 +141,19 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8000, help="porta do backend (padrão 8000)")
     parser.add_argument("--no-backend", action="store_true")
     parser.add_argument("--no-frontend", action="store_true")
+    parser.add_argument("--stop", action="store_true", help="para os servidores")
     args = parser.parse_args()
+
+    # Se --stop, para serviços
+    if args.stop:
+        return stop_services()
 
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+
+    # Salva PID para make stop
+    save_pid()
 
     procs: dict[str, subprocess.Popen] = {}
 
@@ -131,7 +181,7 @@ def main() -> int:
             subprocess.run([npm, "install"], cwd=FRONTEND, check=True)
         procs["web"] = launch("web", [npm, "run", "dev"], FRONTEND)
 
-    say("dev", "serviços iniciados — Ctrl+C para encerrar")
+    say("dev", "serviços iniciados — Ctrl+C ou 'make stop' para encerrar")
     if "api" in procs:
         say("dev", f"API -> http://127.0.0.1:{args.port}  (docs em /docs)")
     if "web" in procs:
@@ -151,6 +201,7 @@ def main() -> int:
     finally:
         for proc in procs.values():
             kill_tree(proc)
+        unload_pid()
 
 
 if __name__ == "__main__":
