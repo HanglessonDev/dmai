@@ -87,3 +87,4 @@ cd backend && uv run python -m dmai extract --help
 
 - [ADR 0001](docs/adr/0001-arquitetura-modular.md) — monólito modular com registry
 - [ADR 0002](docs/adr/0002-deploy-e-frontend.md) — local-first + container; Svelte 5 + Vite
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — API de código e fluxo de dados
