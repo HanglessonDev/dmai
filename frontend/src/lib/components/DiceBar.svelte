@@ -1,21 +1,24 @@
 <script>
   import { DICE, validateExpression } from "../dice.js";
-  import { Dice2 } from "lucide-svelte";
+  import { Dice2, EyeOff } from "lucide-svelte";
 
   let {
     onsend = () => {},
     busy = false,
     error = "",
     disabled = false,
+    isGm = false,
   } = $props();
 
   let expression = $state("");
   let localError = $state("");
+  let privateRoll = $state(false);
   /** @type {HTMLInputElement | null} */
   let inputRef = $state(null);
 
   let shownError = $derived(localError || error);
   let locked = $derived(busy || disabled);
+  let privateActive = $derived(isGm && privateRoll);
 
   $effect(() => {
     if (shownError && inputRef) inputRef.focus();
@@ -29,7 +32,7 @@
       return;
     }
     localError = "";
-    onsend(result.expr);
+    onsend(result.expr, privateActive ? "gm_only" : "public");
   }
 
   function submit() {
@@ -74,6 +77,22 @@
       aria-invalid={shownError ? "true" : "false"}
       aria-describedby={shownError ? "dice-error" : undefined}
     />
+    {#if isGm}
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm dice-private"
+        class:dice-private--active={privateActive}
+        aria-pressed={privateActive}
+        title={privateActive
+          ? "Rolagem privada: somente o Mestre vê o resultado"
+          : "Rolar somente para mim (Mestre)"}
+        onclick={() => (privateRoll = !privateRoll)}
+        disabled={locked}
+      >
+        <EyeOff size={16} strokeWidth={2} />
+        Só para mim
+      </button>
+    {/if}
     <button
       class="btn btn--primary btn--sm"
       onclick={submit}
@@ -107,6 +126,20 @@
 
   .dice-expression {
     width: 130px;
+  }
+
+  .dice-private {
+    white-space: nowrap;
+  }
+
+  .dice-private--active {
+    color: var(--vtt-accent-warning);
+    border-color: var(--vtt-accent-warning);
+    background: rgb(251 191 36 / 0.1);
+  }
+
+  .dice-private--active:hover {
+    background: rgb(251 191 36 / 0.18);
   }
 
   .dice-wrap button:disabled,

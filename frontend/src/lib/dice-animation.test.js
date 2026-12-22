@@ -99,6 +99,18 @@ describe("rollPlan", () => {
     }
   });
 
+  it("não vaza face entre dados vizinhos: cada plano termina na própria face", () => {
+    const first = rollPlan(3, 8, 0);
+    const second = rollPlan(6, 8, 1);
+    expect(first.frames.at(-1)).toBe(3);
+    expect(second.frames.at(-1)).toBe(6);
+    expect(first.frames.slice(0, -1)).not.toContain(3);
+    expect(second.frames.slice(0, -1)).not.toContain(6);
+    expect(first.frames).not.toEqual(second.frames);
+    // o plano de um dado depende só da própria face e do índice
+    expect(rollPlan(3, 8, 0)).toEqual(first);
+  });
+
   it("escalona o início e limita o atraso em rolagens grandes", () => {
     expect(rollPlan(1, 6, 0).delay).toBe(0);
     expect(rollPlan(1, 6, 2).delay).toBe(2 * STAGGER_MS);

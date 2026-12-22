@@ -6,7 +6,10 @@
   import RightPanel from "./lib/components/RightPanel.svelte";
   import BottomBar from "./lib/components/BottomBar.svelte";
   import { createSocket } from "./lib/ws.js";
+  import { auth, loadSession } from "./lib/stores/auth.svelte.js";
   import { applyResult, replaceHistory, rolls } from "./lib/stores/rolls.svelte.js";
+
+  let isGm = $derived(auth.role === "gm");
 
   let tokens = $state([
     { id: "t1", name: "Goblin Batedor", x: 240, y: 200, hp: 14, maxHp: 14, kind: "enemy" },
@@ -57,25 +60,34 @@
   }
 
   /** Envia `dice.roll`; o resultado volta pelo broadcast `dice.result`. */
-  function requestRoll(expr) {
+  function requestRoll(expr, visibility = "public") {
     if (connection !== "online") {
       rollError = "sem conexão com o servidor";
       return;
     }
     requestSeq += 1;
     const request_id = `c-${Date.now().toString(36)}-${requestSeq}`;
+    const targetVisibility = visibility === "gm_only" && isGm ? "gm_only" : "public";
     pendingRoll = { request_id, expr };
     rollError = "";
     const sent = socket?.send({
       type: "dice.roll",
       request_id,
       expr,
-      visibility: "public",
+      visibility: targetVisibility,
     });
     if (!sent) {
       pendingRoll = null;
       rollError = "sem conexão com o servidor";
     }
+  }
+
+  /** Login/logout de Mestre muda o papel no servidor: reabre o WS e recarrega o feed. */
+  function handleRoleChange() {
+    pendingRoll = null;
+    rollError = "";
+    socket?.reconnect();
+    loadHistory();
   }
 
   function quickRoll() {
@@ -93,6 +105,7 @@
   }
 
   onMount(() => {
+    loadSession();
     socket = createSocket({
       onStatus: (status) => {
         connection = status;
@@ -133,7 +146,7 @@
   <div class="sr-only" aria-live="polite" aria-atomic="true">
     {rolls.announcement}
   </div>
-  <TopBar {connection} />
+  <TopBar {connection} onrolechange={handleRoleChange} />
 
   <div class="vtt-main">
     <Sidebar bind:active={activeNav} />
@@ -155,5 +168,6 @@
     rollBusy={pendingRoll !== null}
     {rollError}
     rollDisabled={connection !== "online"}
+    {isGm}
   />
 </div>

@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 
+from app.core.auth import ROLE_GM, request_is_gm
 from app.core.registry import Module
 
 from .engine import Engine
@@ -37,8 +38,13 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
     dispatcher = app.state.dispatcher
 
     @app.post(f"{PREFIX}/roll", tags=["dice"])
-    async def roll(payload: RollRequest) -> RollEnvelope:
+    async def roll(payload: RollRequest, request: Request) -> RollEnvelope:
         try:
+            if payload.visibility == "gm_only" and not request_is_gm(request):
+                raise DiceError(
+                    DiceErrorCode.INVALID_VISIBILITY,
+                    "somente o mestre pode fazer rolagens privadas",
+                )
             return await service.roll(
                 payload.expr,
                 author=payload.author,
@@ -49,21 +55,26 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
 
     @app.get(f"{PREFIX}/rolls", tags=["dice"])
     async def history(
+        request: Request,
         limit: int = Query(50, ge=1, le=200),
         before_id: int | None = Query(None, ge=1),
     ) -> list[RollEnvelope]:
-        return await service.history(limit=limit, before_id=before_id)
+        return await service.history(
+            limit=limit,
+            before_id=before_id,
+            include_private=request_is_gm(request),
+        )
 
     @app.get(f"{PREFIX}/rolls/{{roll_id}}", tags=["dice"])
-    async def get_roll(roll_id: int) -> RollEnvelope:
-        found = await service.get(roll_id)
+    async def get_roll(roll_id: int, request: Request) -> RollEnvelope:
+        found = await service.get(roll_id, include_private=request_is_gm(request))
         if found is None:
             raise HTTPException(status_code=404, detail="rolagem não encontrada")
         return found
 
     @app.get(f"{PREFIX}/rolls/{{roll_id}}/verify", tags=["dice"])
-    async def verify_roll(roll_id: int) -> VerifyResponse:
-        result = await service.verify(roll_id)
+    async def verify_roll(roll_id: int, request: Request) -> VerifyResponse:
+        result = await service.verify(roll_id, include_private=request_is_gm(request))
         if result is None:
             raise HTTPException(status_code=404, detail="rolagem não encontrada")
         return result
@@ -90,11 +101,24 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
                 },
             )
             return
+        visibility = str(payload.get("visibility") or "public")
+        if visibility == "gm_only" and app.state.hub.role_of(websocket) != ROLE_GM:
+            await app.state.hub.send(
+                websocket,
+                {
+                    "type": "dice.error",
+                    "request_id": request_id,
+                    "code": DiceErrorCode.INVALID_VISIBILITY.value,
+                    "message": "somente o mestre pode fazer rolagens privadas",
+                    "position": None,
+                },
+            )
+            return
         try:
             envelope = await service.roll(
                 str(payload.get("expr") or ""),
                 author=payload.get("author"),
-                visibility=str(payload.get("visibility") or "public"),
+                visibility=visibility,
             )
         except DiceError as exc:
             await app.state.hub.send(
@@ -122,7 +146,8 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
                 "author": envelope.author,
                 "visibility": envelope.visibility,
                 "roll": envelope.model_dump(mode="json"),
-            }
+            },
+            roles={ROLE_GM} if envelope.visibility == "gm_only" else None,
         )
 
     dispatcher.on("dice.roll", on_dice_roll)

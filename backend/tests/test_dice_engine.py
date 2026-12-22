@@ -63,3 +63,42 @@ def test_verify_survives_corrupted_record():
     result = Engine().verify({"format": "astragal-record/1", "formula": "1d6"})
     assert result.ok is False
     assert result.problems
+
+
+def test_2d8_dice_are_independent_entries_not_copies():
+    engine = Engine()
+    pairs = []
+    for i in range(512):
+        record = engine.roll("2d8", seed=f"indep-{i}")
+        dice = record["dice"]
+        assert [d["die"] for d in dice] == ["d8", "d8"]
+        faces = [int(d["face"]) for d in dice]
+        assert all(1 <= face <= 8 for face in faces)
+        # `index` no astragal é o índice da FACE (0-based), não a posição do dado
+        assert [d["index"] for d in dice] == [face - 1 for face in faces]
+        assert record["result"]["counters"]["total"] == sum(faces)
+        pairs.append(tuple(faces))
+
+    # Cada posição percorre todas as faces e os pares ordenados cobrem 8x8:
+    # o segundo dado não é cópia do primeiro nem depende do valor dele.
+    assert {a for a, _ in pairs} == set(range(1, 9))
+    assert {b for _, b in pairs} == set(range(1, 9))
+    assert set(pairs) == {(a, b) for a in range(1, 9) for b in range(1, 9)}
+    assert any(a == b for a, b in pairs)
+    assert any(a != b for a, b in pairs)
+
+    # Mesma seed reproduz o par; seed diferente tende a mudar.
+    assert engine.roll("2d8", seed="x")["dice"] == engine.roll("2d8", seed="x")["dice"]
+    assert engine.roll("2d8", seed="x")["dice"] != engine.roll("2d8", seed="y")["dice"]
+
+
+def test_tampering_one_die_face_breaks_verify():
+    engine = Engine()
+    record = engine.roll("2d8", seed="tamper")
+    tampered = json.loads(json.dumps(record))
+    first_face = int(tampered["dice"][0]["face"])
+    tampered["dice"][0]["face"] = str((first_face % 8) + 1)
+    tampered["dice"][0]["index"] = int(tampered["dice"][0]["face"]) - 1
+    result = engine.verify(tampered)
+    assert result.ok is False
+    assert result.problems

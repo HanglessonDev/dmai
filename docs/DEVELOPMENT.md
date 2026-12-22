@@ -142,6 +142,19 @@ VTT_DICE_RATE_LIMIT=10/10s
 VTT_DICE_3D=auto
 ```
 
+## Papéis (Mestre/Jogador)
+
+A camada fica no core (`backend/app/core/auth.py`), não no módulo dice:
+
+- a senha do Mestre é definida uma vez pela UI no computador do servidor (localhost);
+  fica com hash PBKDF2 na tabela `core_auth` do SQLite (`database_url`);
+- o login emite o cookie HttpOnly assinado `vtt_gm_session`; o papel da conexão WS é
+  registrado no `Hub` (`role_of`, `broadcast(roles=...)`);
+- não há variável de ambiente nova nem edição de config.
+
+Testes: `backend/tests/test_auth.py` (sessão/papéis) e
+`backend/tests/test_dice_private.py` (isolamento de `gm_only` em WS/REST).
+
 ---
 
 ## Debug

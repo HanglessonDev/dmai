@@ -68,7 +68,9 @@ class RollStore(Protocol):
         library_version: str,
     ) -> int: ...
 
-    async def list(self, *, limit: int, before_id: int | None) -> list[StoredRoll]: ...
+    async def list(
+        self, *, limit: int, before_id: int | None, include_private: bool = True
+    ) -> list[StoredRoll]: ...
 
     async def get(self, roll_id: int) -> StoredRoll | None: ...
 
@@ -133,18 +135,23 @@ class SqliteStore:
             await db.commit()
             return int(cursor.lastrowid)
 
-    async def list(self, *, limit: int, before_id: int | None) -> list[StoredRoll]:
+    async def list(
+        self, *, limit: int, before_id: int | None, include_private: bool = True
+    ) -> list[StoredRoll]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if before_id is not None:
+            clauses.append("id < ?")
+            params.append(before_id)
+        if not include_private:
+            clauses.append("visibility = 'public'")
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
         async with aiosqlite.connect(self.path) as db:
-            if before_id is not None:
-                cursor = await db.execute(
-                    f"SELECT {_COLUMNS} FROM dice_rolls WHERE id < ? ORDER BY id DESC LIMIT ?",
-                    (before_id, limit),
-                )
-            else:
-                cursor = await db.execute(
-                    f"SELECT {_COLUMNS} FROM dice_rolls ORDER BY id DESC LIMIT ?",
-                    (limit,),
-                )
+            cursor = await db.execute(
+                f"SELECT {_COLUMNS} FROM dice_rolls{where} ORDER BY id DESC LIMIT ?",
+                tuple(params),
+            )
             rows = await cursor.fetchall()
         return [_row_to_stored(row) for row in rows]
 
@@ -206,11 +213,14 @@ class MemoryStore:
             del self._rows[: len(self._rows) - self._max_entries]
         return roll_id
 
-    async def list(self, *, limit: int, before_id: int | None) -> list[StoredRoll]:
+    async def list(
+        self, *, limit: int, before_id: int | None, include_private: bool = True
+    ) -> list[StoredRoll]:
         rows = [
             row
             for row in reversed(self._rows)
-            if before_id is None or row.id < before_id
+            if (before_id is None or row.id < before_id)
+            and (include_private or row.visibility == "public")
         ]
         return rows[:limit]
 

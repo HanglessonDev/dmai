@@ -1,6 +1,6 @@
 /**
  * Cliente WebSocket com reconexão exponencial.
- * Protocolo: JSON { type, ...payload } — o dispatcher do servidor
+ * Protocolo: JSON { type, ...payload } - o dispatcher do servidor
  * roteia por `type` (ver ADR 0001, item 8).
  */
 
@@ -27,19 +27,23 @@ export function createSocket({ onMessage, onStatus } = {}) {
     if (closedByUser) return;
     setStatus(attempts === 0 ? "connecting" : "reconnecting");
 
+    let current;
     try {
-      socket = new WebSocket(url());
+      current = new WebSocket(url());
     } catch {
       scheduleReconnect();
       return;
     }
+    socket = current;
 
-    socket.addEventListener("open", () => {
+    current.addEventListener("open", () => {
+      if (socket !== current) return;
       attempts = 0;
       setStatus("online");
     });
 
-    socket.addEventListener("message", (event) => {
+    current.addEventListener("message", (event) => {
+      if (socket !== current) return;
       let payload;
       try {
         payload = JSON.parse(event.data);
@@ -49,13 +53,15 @@ export function createSocket({ onMessage, onStatus } = {}) {
       onMessage?.(payload);
     });
 
-    socket.addEventListener("close", () => {
+    current.addEventListener("close", () => {
+      if (socket !== current) return;
       setStatus("offline");
       scheduleReconnect();
     });
 
-    socket.addEventListener("error", () => {
-      socket?.close();
+    current.addEventListener("error", () => {
+      if (socket !== current) return;
+      current.close();
     });
   }
 
@@ -74,13 +80,34 @@ export function createSocket({ onMessage, onStatus } = {}) {
     return true;
   }
 
+  /** Fecha a conexão atual e abre outra (ex.: após login/logout de Mestre). */
+  function reconnect() {
+    closedByUser = false;
+    attempts = 0;
+    clearTimeout(timer);
+    const previous = socket;
+    socket = null;
+    try {
+      previous?.close();
+    } catch {
+      // socket já fechado
+    }
+    connect();
+  }
+
   function close() {
     closedByUser = true;
     clearTimeout(timer);
-    socket?.close();
+    const previous = socket;
+    socket = null;
+    try {
+      previous?.close();
+    } catch {
+      // socket já fechado
+    }
   }
 
   connect();
 
-  return { send, close };
+  return { send, reconnect, close };
 }

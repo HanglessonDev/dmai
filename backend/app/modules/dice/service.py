@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 DEFAULT_AUTHOR = "Jogador"
 MAX_AUTHOR_LENGTH = 80
 MAX_HISTORY_LIMIT = 200
-SUPPORTED_VISIBILITIES = ("public",)  # gm_only rejeitado até existir papel de GM (Q4)
+SUPPORTED_VISIBILITIES = ("public", "gm_only")
 
 
 def sanitize_author(author: object) -> str:
@@ -57,7 +57,7 @@ class DiceService:
         if visibility not in SUPPORTED_VISIBILITIES:
             raise DiceError(
                 DiceErrorCode.INVALID_VISIBILITY,
-                "rolagens gm_only ainda não são suportadas (não há papel de GM)",
+                "visibilidade inválida (use 'public' ou 'gm_only')",
             )
         clean_author = sanitize_author(author)
         text = validate_formula(
@@ -101,18 +101,38 @@ class DiceService:
             summary=summary,
         )
 
-    async def history(self, *, limit: int = 50, before_id: int | None = None) -> list[RollEnvelope]:
+    async def history(
+        self,
+        *,
+        limit: int = 50,
+        before_id: int | None = None,
+        include_private: bool = True,
+    ) -> list[RollEnvelope]:
         limit = max(1, min(int(limit), MAX_HISTORY_LIMIT))
-        rows = await self._store.list(limit=limit, before_id=before_id)
+        rows = await self._store.list(
+            limit=limit,
+            before_id=before_id,
+            include_private=include_private,
+        )
         return [_envelope_from_row(row) for row in rows]
 
-    async def get(self, roll_id: int) -> RollEnvelope | None:
-        row = await self._store.get(roll_id)
-        return _envelope_from_row(row) if row is not None else None
-
-    async def verify(self, roll_id: int) -> VerifyResponse | None:
+    async def get(
+        self, roll_id: int, *, include_private: bool = True
+    ) -> RollEnvelope | None:
         row = await self._store.get(roll_id)
         if row is None:
+            return None
+        if not include_private and row.visibility != "public":
+            return None
+        return _envelope_from_row(row)
+
+    async def verify(
+        self, roll_id: int, *, include_private: bool = True
+    ) -> VerifyResponse | None:
+        row = await self._store.get(roll_id)
+        if row is None:
+            return None
+        if not include_private and row.visibility != "public":
             return None
         result = self._engine.verify(json.loads(row.record_json))
         if result.ok != row.verified:

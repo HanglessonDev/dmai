@@ -32,15 +32,17 @@ export function applyResult(payload) {
   }
 }
 
-/** Substitui o histórico pelo retorno de `GET /rolls` (reconexão). */
+/** Substitui o histórico pelo retorno de `GET /rolls` (reconexão / troca de papel). */
 export function replaceHistory(items) {
   if (!Array.isArray(items)) return;
   rolls.items = sortNewestFirst(
     items.filter((item) => item && typeof item === "object" && item.id != null),
   ).slice(0, MAX_ITEMS);
-  if (!rolls.latest && rolls.items.length) {
-    rolls.latest = rolls.items[0];
-    rolls.announcement = announcement(rolls.items[0]);
+  const latest = rolls.items[0] ?? null;
+  const changed = Number(latest?.id ?? 0) !== Number(rolls.latest?.id ?? 0);
+  rolls.latest = latest;
+  if (changed) {
+    rolls.announcement = latest ? announcement(latest) : "";
   }
 }
 

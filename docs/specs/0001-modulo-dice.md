@@ -39,7 +39,7 @@ consumível por qualquer outro módulo (combate, ficha, iniciativa) sem passar p
 - Autenticação/identidade real de jogador (hoje o nome é declarado pelo cliente, como no
   chat). Campo `player_id` fica reservado.
 - Macros, aliases e "roll templates".
-- Rolagem privada do mestre com commit-reveal (só o campo `visibility` é previsto).
+- Commit-reveal de rolagens (a privacidade `gm_only` já existe via papel de GM).
 - Física 3D fiel/realista. Animação é decoração; o número vem do servidor.
 - Substituir o parser do astragal por um próprio.
 
@@ -174,10 +174,10 @@ seed escolhido pelo cliente. Um `Roller` único, sem seed, é reutilizado entre 
 
 | Método | Rota | Uso |
 |---|---|---|
-| `POST` | `/api/modules/dice/roll` | rolar (ferramentas/testes; mesma semântica do WS) |
-| `GET` | `/api/modules/dice/rolls?limit=50&before_id=` | histórico (reconexão, F5) |
-| `GET` | `/api/modules/dice/rolls/{id}` | um record |
-| `GET` | `/api/modules/dice/rolls/{id}/verify` | re-roda com a seed e compara |
+| `POST` | `/api/modules/dice/roll` | rolar (ferramentas/testes; mesma semântica do WS; `gm_only` exige papel de GM) |
+| `GET` | `/api/modules/dice/rolls?limit=50&before_id=` | histórico (reconexão, F5); jogador não recebe `gm_only` |
+| `GET` | `/api/modules/dice/rolls/{id}` | um record (`gm_only` = 404 para jogador) |
+| `GET` | `/api/modules/dice/rolls/{id}/verify` | re-roda com a seed e compara (`gm_only` = 404 para jogador) |
 | `GET` | `/api/modules/dice/packs` | packs do astragal carregados |
 
 ### 6.4 WebSocket
@@ -219,7 +219,9 @@ Mapeamento vindo do astragal: `FormulaSyntaxError` (inclui `FormulaCheckError`) 
 `invalid_formula` sem `position`.
 
 Regras: erro **não** é broadcast; `request_id` é ecoado para casar UI; o record enviado é
-o mesmo que foi persistido (sem pós-processamento).
+o mesmo que foi persistido (sem pós-processamento). Com `visibility: "gm_only"`, só
+conexões com papel de GM recebem `dice.result` (broadcast do Hub filtrado por papel) e
+só o GM pode enviar o pedido; jogador recebe `dice.error` `invalid_visibility`.
 
 ### 6.5 Record (envelope)
 
@@ -303,8 +305,10 @@ SQLite).
 
 | Arquivo | Papel |
 |---|---|
-| `DiceBar.svelte` (existe) | input + botões d4–d100; envia `dice.roll`; sem RNG local |
-| `RollFeed.svelte` (novo) | histórico no painel direito/chat: autor, expressão, dados, total, outcomes, hora |
+| `DiceBar.svelte` (existe) | input + botões d4-d100; envia `dice.roll`; sem RNG local; toggle **“Só para mim”** (`gm_only`) visível só para GM |
+| `RollFeed.svelte` (novo) | histórico no painel direito/chat: autor, expressão, dados, total, outcomes, hora; badge “Só para o mestre” em `gm_only` |
+| `TopBar.svelte` | seletor de papel (Jogador/Mestre): define senha do Mestre (localhost) ou entra com a senha |
+| `lib/stores/auth.svelte.js` (novo) | estado do papel/sessão vindo de `/api/auth/session` (reutilizável por outros módulos) |
 | `DiceTray2D.svelte` (novo) | animação CSS de dados que **pousa nos valores do record** |
 | `DiceTray3D.svelte` (novo, opcional) | canvas Babylon, lazy, flag `VTT_DICE_3D` |
 | `lib/dice-format.js` (novo) | funções puras: `summary(record)`, `diceBreakdown(record)`, `formatTime()` |
@@ -321,7 +325,8 @@ SQLite).
 6. WS offline → botão desabilitado com tooltip "sem conexão" (não finge rolar).
 
 Reconexão: ao abrir o socket, `GET /rolls?limit=50` popula o feed (o WS não reenvia
-histórico).
+histórico). Login/logout de Mestre reabre o WS e recarrega o histórico, porque o papel
+é verificado no servidor (cookie HttpOnly) e o feed muda (GM vê `gm_only`; jogador não).
 
 ### 7.3 Exibição em texto (fonte de verdade)
 
@@ -406,6 +411,8 @@ Backend (`backend/tests/`):
 | `test_dice_ws.py` | `dice.roll` → broadcast idêntico; erro não broadcast |
 | `test_dice_store.py` | persiste, lê histórico, sobrevive a restart |
 | `test_dice_verify.py` | record íntegro → ok; record editado → falha |
+| `test_auth.py` | sessão/papéis do core: setup local, login/logout, cookie adulterado, persistência, bloqueio via host público |
+| `test_dice_private.py` | `gm_only` só chega ao GM no WS, REST filtra/404 para jogador, jogador não pode pedir, persiste após restart |
 
 Frontend: `vitest` só nas funções puras de `dice-format.js` (sem testes de componente na
 v1). E2E fica para depois.
@@ -445,10 +452,15 @@ v1). E2E fica para depois.
 ## 12. Segurança e privacidade
 
 - `author` é texto declarado (v1); não usar para permissão.
-- `gm_only`: record sai só para conexões com papel de GM — **papel de GM não existe
-  ainda**; na v1 `gm_only` é **rejeitado** com `invalid_visibility` (Q4), evitando falso
-  sigilo.
-- Seed e record são públicos após a rolagem; não há segredo em jogo.
+- Papel de GM no **core** (`app/core/auth.py`, reutilizável por outros módulos):
+  senha definida uma vez pela UI no computador do servidor (localhost; mín. 4
+  caracteres), hash PBKDF2 no SQLite; login emite cookie HttpOnly assinado (HMAC);
+  o papel fica na conexão WS (`Hub.connect(role=...)`).
+- `gm_only` exige papel de GM: broadcast só para conexões GM; REST `history`
+  filtra e `get`/`verify` respondem 404 para jogador; jogador que tenta pedir
+  `gm_only` recebe `invalid_visibility`; a rolagem privada continua privada no
+  histórico persistido.
+- Seed e record são públicos após a rolagem pública; em `gm_only`, só o GM vê.
 - Rate limit por conexão; sem limite global na v1 (instância local).
 
 ## 13. Questões (decididas em 2026-12-21)
@@ -458,13 +470,14 @@ v1). E2E fica para depois.
 | Q1 | Bump para Python 3.13 (exigência do astragal)? | **Decidido — feito em 2026-12-21**: `requires-python >= 3.13`, `.python-version` = `3.13.12` (pyenv), `uv.lock` atualizado |
 | Q2 | Persistir já em SQLite ou ring buffer na v1? | **SQLite** (`aiosqlite`), tabela do módulo; fallback em memória se `database_url` não for SQLite |
 | Q3 | 3D: `@planarally/dice` + snap, fork, ou adiar? | **Adiado**, animação 2D determinística em F4; spike 3D pode voltar no futuro |
-| Q4 | `gm_only` na v1? | **Rejeitar** até existir papel de GM (`invalid_visibility`) |
+| Q4 | `gm_only` na v1? | **Implementado**: exige papel de GM (senha definida via localhost, cookie assinado). Jogador recebe `invalid_visibility` e nunca vê `gm_only` |
 | Q5 | Namespace dos eventos WS (`dice.roll`)? | **Sim**, ponto como separador |
 | Q6 | Identidade do autor: nome do cliente ou ID de sessão? | Nome declarado pelo cliente (padrão "Jogador"), máx. 80; `player_id` reservado |
 | Q7 | Onde o resultado aparece: chat ou painel? | **RollFeed** no painel direito (aba "Rolagens"); chat não duplica a rolagem |
 | Q8 | Manter `lib/dice.js`? | Sim, como validação consultiva (nunca resultado; sem RNG no cliente) |
 | Q9 | Packs do astragal: todos por padrão? | Todos os 7 de `SHIPPED` via `load_shipped` (o `Roller()` puro não carrega nenhum); sem configuração na v1 |
 | Q10 | Retenção do histórico | Tudo; comando de poda depois |
+| Q11 | Como identificar o GM (reutilizável p/ outros módulos)? | Camada de core `app/core/auth.py` (senha + cookie HttpOnly assinado + papel no `Hub`); UI no `TopBar`; sem variável de ambiente/config manual |
 
 ## 14. Referências
 

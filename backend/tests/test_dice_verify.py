@@ -127,3 +127,19 @@ def test_roll_with_pack_outcomes_are_exposed(tmp_path):
     assert "pbta.tier:" in roll["summary"]
     assert roll["packs"]["pbta"]
 
+
+def test_rest_2d8_envelope_keeps_each_die_face_separate(tmp_path):
+    client, _ = _client(tmp_path)
+    roll = client.post("/api/modules/dice/roll", json={"expr": "2d8"}).json()
+    dice = roll["dice"]
+    record_dice = roll["record"]["dice"]
+    assert [d["die"] for d in dice] == ["d8", "d8"]
+    assert [d["face"] for d in dice] == [int(d["face"]) for d in record_dice]
+    assert [d["index"] for d in dice] == [int(d["index"]) for d in record_dice]
+    for entry in dice:
+        assert entry["index"] == entry["face"] - 1
+        assert 1 <= entry["face"] <= 8
+    assert roll["counters"]["total"] == sum(d["face"] for d in dice)
+    verify = client.get(f"/api/modules/dice/rolls/{roll['id']}/verify").json()
+    assert verify["ok"] is True
+

@@ -7,7 +7,7 @@
     summary,
   } from "../dice-format.js";
   import DiceTray2D from "./DiceTray2D.svelte";
-  import { ScrollText } from "lucide-svelte";
+  import { Lock, ScrollText } from "lucide-svelte";
 </script>
 
 <div class="roll-feed">
@@ -23,9 +23,20 @@
   {:else}
     <div class="roll-feed__list">
       {#each rolls.items as roll (roll.id)}
-        <article class="roll-card" title={summary(roll)}>
+        <article
+          class="roll-card"
+          class:roll-card--private={roll.visibility === "gm_only"}
+          title={summary(roll)}
+        >
           <header class="roll-card__meta">
-            <span class="roll-card__author">{roll.author}</span>
+            <span class="roll-card__who">
+              <span class="roll-card__author">{roll.author}</span>
+              {#if roll.visibility === "gm_only"}
+                <span class="roll-card__private">
+                  <Lock size={12} strokeWidth={2} /> Só para o mestre
+                </span>
+              {/if}
+            </span>
             <time class="roll-card__time" datetime={roll.created_at}>
               {formatTime(roll.created_at)}
             </time>
@@ -117,17 +128,38 @@
     border-radius: var(--vtt-radius-sm);
   }
 
+  .roll-card--private {
+    border-left-color: var(--vtt-accent-info);
+    background: linear-gradient(90deg, rgb(56 189 248 / 0.08), var(--vtt-bg-surface-2) 45%);
+  }
+
   .roll-card__meta {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: var(--vtt-space-2);
     font-size: var(--vtt-text-xs);
     color: var(--vtt-text-muted);
   }
 
+  .roll-card__who {
+    display: flex;
+    align-items: center;
+    gap: var(--vtt-space-2);
+    flex-wrap: wrap;
+  }
+
   .roll-card__author {
     font-weight: var(--vtt-font-semibold);
     color: var(--vtt-text-main);
+  }
+
+  .roll-card__private {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--vtt-accent-info);
+    font-weight: var(--vtt-font-semibold);
   }
 
   .roll-card__time {
