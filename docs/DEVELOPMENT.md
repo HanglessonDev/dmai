@@ -92,7 +92,7 @@ make test                                  # backend + frontend
 # só backend
 uv run --directory backend pytest
 
-# só frontend (vitest: dice-format.js)
+# só frontend (vitest: dice-format.js, dice-animation.js)
 cd frontend && npm test
 
 # com coverage

@@ -58,7 +58,7 @@
   --vtt-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4);
 
   /* ── Tipografia ── */
-  --vtt-font-sans:   ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --vtt-font-sans:   ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
   --vtt-font-serif:  ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --vtt-font-mono:   ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 

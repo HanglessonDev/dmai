@@ -6,6 +6,27 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ## [Unreleased]
 
+### (sem commit) — F4: animação 2D determinística no DiceTray2D
+
+**frontend/**
+- `lib/dice-animation.js` — lógica determinística da animação: `parseSides`, `coprimeStrides`,
+  `rollFrames(face, sides, steps, index)` (sequência determinística de faces; último quadro
+  é sempre `face` do record; sem RNG), `rollPlan(face, sides, index)` (frames, stepMs,
+  delay com stagger 32ms limitado a 14 passos; duração 520ms);
+- `lib/dice-animation.test.js` — testes vitest para a lógica determinística;
+- `lib/components/DiceTray2D.svelte` — animação cinemática 2D com keyframes CSS
+  (throw/tumble/land), TROCA de faces via requestAnimationFrame; todos os dados exibem
+  **NÚMEROS** (sem pips); descartados apagados/riscados; animação sempre exibida (~520 ms,
+  sem depender de `prefers-reduced-motion` ou config do navegador); sem dependência 3D.
+- `css/design-tokens.css` — removido "Roboto" do fallback de fonte (evita aviso de
+  visibilidade de fonte no Firefox).
+
+**docs/**
+- `docs/specs/0001-modulo-dice.md` — atualizado com F4 implementada, 3D adiado;
+- `ARCHITECTURE.md` / `DEVELOPMENT.md` — atualizados com `dice-animation.js` e `DiceTray2D.svelte`.
+
+---
+
 ### `a1f9eff` — Módulo `dice` (spec 0001, F1–F3)
 
 **backend/**

@@ -1,14 +1,14 @@
 # Spec 0001 — Módulo de dados (dice)
 
-**Status:** Aprovado e implementado em 2026-12-21 — F1–F3 concluídas (backend, histórico, verificação, 2D e acessibilidade); F4 (3D) adiada conforme Q3
+**Status:** Aprovado e implementado em 2026-12-21 — F1–F4 concluídas (backend, histórico, verificação, animação 2D determinística); 3D adiado
 **Autor:** sessão de planejamento
 **Data:** 2026-12-21
 **Substitui:** nada
 **Relacionado:** ADR 0001 (arquitetura modular), ADR 0002 (deploy e frontend)
 
 > Histórico: este documento foi escrito como proposta em 2026-12-21 e aprovado com as
-> respostas Q1–Q10 da seção 13. A implementação cobre F1–F3; a F4 (renderer 3D) fica
-> atrás da flag `VTT_DICE_3D` e depende do spike descrito na §8.
+> respostas Q1–Q10 da seção 13. A implementação cobre F1–F4; o renderer 3D foi adiado e
+> sai do escopo v1.
 
 ---
 
@@ -338,43 +338,62 @@ d6: 4 + 3   +1
 
 ### 7.4 2D (v1)
 
-Dados como SVG/CSS (d4, d6, d8, d10, d12, d20, d100), animação de "tumbling" de ~400 ms
-e pouso no valor **recebido**. Sem física, sem RNG, determinístico. É o modo padrão.
+Dados como SVG/CSS (d4, d6, d8, d10, d12, d20, d100), animação 2D determinística de
+tumble/land de ~520 ms e pouso no valor **recebido** do record. Sem física, sem RNG,
+totalmente determinístico. É o modo padrão.
+
+**Arquivos frontend:** `lib/dice-animation.js`, `lib/components/DiceTray2D.svelte`.
 
 ### 7.5 Acessibilidade
 
 - região `aria-live="polite"` anuncia `"2d6+1, total 8"` a cada resultado;
-- `prefers-reduced-motion` desliga tumbling e 3D;
-- 3D é sempre redundante: o texto já contém tudo;
+- a animação é curta (~520 ms) e sempre exibida; não depende de `prefers-reduced-motion`
+  nem de configuração do navegador/sistema (decisão de produto: usuário não deve precisar
+  editar configs para ver a rolagem);
+- 3D não está na v1;
 - foco volta ao input após erro; `aria-invalid` já usado no componente atual.
 
-## 8. 3D — o problema central
+## 8. 3D — adiado para o futuro
 
-Todas as libs de dados 3D **rolam fisicamente e leem a face que caiu**. Nenhuma aceita
-"mostre 17". Se o cliente anima e mostra um número diferente do servidor, a rolagem é
-visualmente falsa — inaceitável.
+O renderer 3D foi **adiado para uma fase posterior**. A experiência v1 é texto + animação 2D
+determinística (sem física, sem RNG). O custo do 3D (Babylon + Havok WASM + malhas, ~1–2,5 MB
+gzip) e os riscos de WebGL/iOS/bateria em mobile motivaram a decisão.
 
-Opções:
+**Decisão:** 3D pode voltar no futuro atrás de flag `VTT_DICE_3D` se necessário, mas não é
+bloqueante para a spec v1. A implementação atual (`DiceTray2D.svelte`) usa animação 2D
+determinística com keyframes CSS e `requestAnimationFrame`, sem dependência 3D.
 
-| Opção | Como fica o valor do servidor | Veredito |
-|---|---|---|
-| A. `@planarally/dice` (MIT, Babylon 9 + Havok) + camada **snap** nossa | física livre; ao parar, interpola a rotação até a face alvo | **recomendada**, com spike |
-| B. fork do `@planarally/dice` com opção `targets` (MIT permite) | nativo | viável; tentar upstream |
-| C. `@3d-dice/dice-box` | não aceita alvo; assets copiados no install; Babylon 5.57 fixo | rejeitada |
-| D. cena Babylon própria | controle total, mais código | fallback se A/B falharem |
-| E. 3D decorativo com resultado divergente | mostra 3, texto diz 5 | **rejeitada** |
-| F. sem 3D na v1 | — | plano B |
+### 8.1 Animação 2D determinística (F4 implementado)
 
-**Decisão proposta:** v1 entrega texto + 2D. Fase 4 entrega 3D atrás de flag, com spike
-que prove:
+A animação é totalmente determinística, gerada pelo código `lib/dice-animation.js`:
 
-- 100% das faces exibidas == valores do record (20 dados, 100 rolagens);
-- chunk 3D ≤ 2,5 MB gzip (Babylon + Havok WASM + malhas), carregado só no primeiro uso;
-- 60 fps em notebook médio; ≤ 20 dados simultâneos; descarte após 5 s;
-- fallback automático para 2D em erro/WASM indisponível/mobile.
+- **`rollFrames(face, sides, steps, index)`** — sequência determinística de faces;
+  o último quadro é sempre a `face` do record (nenhum intermediário mostra a final);
+  sem RNG.
+- **`rollPlan(face, sides, index)`** — gera `frames`, `stepMs`, `delay` com stagger de 32ms
+  limitado a 14 passos; duração total 520ms (throw 120ms + tumble 260ms + land 140ms);
+  spin múltiplo de 360°; start/drift determinísticos por índice.
+- **`DiceTray2D.svelte`** — animação cinemática real com keyframes CSS de arremesso/quique/pouso;
+  troca de faces via `requestAnimationFrame`; todos os dados exibem **NÚMEROS** (sem pips);
+  descartados ficam apagados/riscados; animação sempre exibida (~520 ms, sem depender de
+  `prefers-reduced-motion`);
+- Orçamento: ~0 KB adicional (código puro, nenhum asset 3D).
 
-Detalhe de integração já conhecido: `optimizeDeps.exclude: ["@babylonjs/havok"]` no
-`vite.config` (o pre-bundle do Vite quebra o caminho do `.wasm`).
+**Observação:** 3D físico (Babylon/Havok) foi adiado; a experiência v1 é texto + animação 2D
+determinística. O custo (~1–2,5 MB gzip) e riscos de WebGL/iOS/bateria em mobile motivaram
+a decisão. 3D pode voltar no futuro atrás de flag `VTT_DICE_3D` se necessário.
+
+### 8.2 Arquivos frontend do módulo dice
+
+```
+frontend/src/lib/
+├── dice-animation.js     # lógica determinística da animação (F4)
+├── dice-animation.test.js # testes vitest (F4)
+├── dice.js               # validação consultiva (sem RNG)
+├── dice-format.js        # formatação de texto
+└── components/
+    └── DiceTray2D.svelte # animação 2D (F3/F4)
+```
 
 ## 9. Testes
 
@@ -405,11 +424,11 @@ v1). E2E fica para depois.
 
 **F3 — 2D + acessibilidade**
 7. Animação pousa exatamente nos valores do record.
-8. `prefers-reduced-motion` desliga animação; `aria-live` anuncia o total.
+8. Animação 2D sempre roda (~520 ms) e `aria-live` anuncia o total.
 
-**F4 — 3D (flag)**
-9. Critérios do spike da §8 atendidos; fallback 2D testado desligando WebGL/WASM.
-10. Com `VTT_DICE_3D=off` o chunk 3D não é baixado.
+**F4 — animação 2D determinística**
+9. `DiceTray2D.svelte` com animação cinemática 2D (sem física); dados com NÚMERO.
+10. Animação sempre visível (~520 ms), sem depender de config de navegador; sem dependência 3D.
 
 ## 11. Riscos
 
@@ -438,7 +457,7 @@ v1). E2E fica para depois.
 |---|---|---|
 | Q1 | Bump para Python 3.13 (exigência do astragal)? | **Decidido — feito em 2026-12-21**: `requires-python >= 3.13`, `.python-version` = `3.13.12` (pyenv), `uv.lock` atualizado |
 | Q2 | Persistir já em SQLite ou ring buffer na v1? | **SQLite** (`aiosqlite`), tabela do módulo; fallback em memória se `database_url` não for SQLite |
-| Q3 | 3D: `@planarally/dice` + snap, fork, ou adiar? | **Adiado para F4**, base `@planarally/dice`, spike antes |
+| Q3 | 3D: `@planarally/dice` + snap, fork, ou adiar? | **Adiado**, animação 2D determinística em F4; spike 3D pode voltar no futuro |
 | Q4 | `gm_only` na v1? | **Rejeitar** até existir papel de GM (`invalid_visibility`) |
 | Q5 | Namespace dos eventos WS (`dice.roll`)? | **Sim**, ponto como separador |
 | Q6 | Identidade do autor: nome do cliente ou ID de sessão? | Nome declarado pelo cliente (padrão "Jogador"), máx. 80; `player_id` reservado |

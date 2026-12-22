@@ -80,6 +80,10 @@ O módulo é dono da tabela `dice_rolls`; o record `astragal-record/1` é a font
 verdade. O cliente nunca calcula resultado — `frontend/src/lib/dice.js` só faz
 validação consultiva de sintaxe.
 
+**Frontend dice:** `frontend/src/lib/dice-animation.js` (animação 2D determinística),
+`frontend/src/lib/components/DiceTray2D.svelte` (usa animação 2D, sem RNG, valor final
+sempre do record).
+
 ---
 
 ## Core (`backend/app/core/`)
