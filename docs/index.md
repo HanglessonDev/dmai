@@ -2,28 +2,24 @@
 
 **VTT (Virtual Tabletop) auto-hospedado** construído com FastAPI + Python e Svelte 5.
 
-## Tabela de Conteúdo
+## Tecnologias
 
-### Arquitetura
-- [Visão Geral](architecture/overview.md)
-- [Core (Auth, Registry, Events)](architecture/core.md)
-- [Módulos (Dice, Initiative)](architecture/modules.md)
+| Camada | Tecnologia |
+|--------|------------|
+| Backend | Python 3.13, FastAPI, aiosqlite |
+| WebSocket | Custom Hub + Event Dispatcher |
+| Frontend | Svelte 5, Vite, Tailwind |
+| Auth | JWT + HttpOnly Secure Cookies |
 
-### Desenvolvimento
-- [Guia de Desenvolvimento](development.md)
+## Navegar
 
-### Especificações
-- [Módulo Dice (specs/0001)](specs/0001-modulo-dice.md)
+Este site é **AI-ready** com:
+- 🤖 **Dropdown "Use with AI"** em cada página (cópia/link direto)
+- 📄 **llms.txt** → índice descoberto por agentes
+- 🔗 URLs `.md` para cada página (markdown limpo)
+- ⚡ **MCP Server** → agentes consultam docs programaticamente
 
-### ADRs (Decisões Arquiteturais)
-- [Índice de ADRs](adr/README.md)
-
-### Pesquisa
-- [Índice de Pesquisas](research/README.md)
-
----
-
-## Quick Start
+## Rápido Start
 
 ```bash
 make dev          # backend :8000 + frontend :5173
@@ -31,10 +27,8 @@ make test         # pytest + vitest
 make build        # produção
 ```
 
-**Abertura:** http://127.0.0.1:8000 (API) | http://localhost:5173 (Web)
+**Abertura:** http://127.0.0.1:8000 | http://localhost:5173
 
-## Roadmap
+## Próximos passos
 
-- **v0.1.0:** Fundação (módulos initiative, dice, auth)
-- **v0.2.0:** Chat, mapas, tokens
-- **v0.3.0:** Sessões multijogador
+Ver `docs/specs/0001-modulo-dice.md` para detalhes do módulo dice implementado.

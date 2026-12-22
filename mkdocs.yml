@@ -1,18 +1,6 @@
 site_name: Caverna VTT
 site_description: Virtual TableTop project
 
-nav:
-  - Home: index.md
-  - Arquitetura:
-    - Visão Geral: architecture/overview.md
-    - Core: architecture/core.md
-    - Módulos: architecture/modules.md
-  - Desenvolvimento: development.md
-  - Especificações:
-    - Módulo Dice: specs/0001-modulo-dice.md
-  - ADRs: adr/README.md
-  - Pesquisa: research/README.md
-
 theme:
   name: material
   palette:
@@ -29,3 +17,16 @@ markdown_extensions:
 
 plugins:
   - search
+  - ask-ai:
+      sections:
+        "Arquitetura":
+          - ARCHITECTURE.md
+        "Especificações":
+          - docs/specs/0001-modulo-dice.md
+        "ADR":
+          - docs/adr/0001-arquitetura-modular.md
+          - docs/adr/0002-deploy-e-frontend.md
+        "Pesquisa":
+          - docs/pesquisa-vtt-open-source.md
+          - docs/pesquisa-vtt-ui-ux.md
+          - docs/pesquisa-vtt-design-visual.md
