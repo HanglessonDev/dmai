@@ -1,5 +1,6 @@
 site_name: Caverna VTT
 site_description: Virtual TableTop project
+site_url: http://localhost:8000/docs
 
 theme:
   name: material
