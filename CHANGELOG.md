@@ -8,6 +8,70 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ---
 
+### `63587c2` — Docs: errata da spec 0002, arquitetura e roadmap
+
+**docs/**
+- `specs/0002-servidor-mcp.md` — status Implementado + errata (`seed` removido da tool
+  `dice_roll`; `visibility` tipada como `Literal["public", "gm_only"]`).
+- `ARCHITECTURE.md` — iniciativa com mutações GM-only e estado no pacote; exemplos de
+  config atualizados.
+- `ROADMAP-AGENTES.md` — F1 inclui idempotência e orquestração compartilhada; notas de
+  chat não confiável e observabilidade.
+
+---
+
+### `f7ac1c1` — Fix: `dice_roll` sem seed, visibility tipada e imports públicos
+
+**backend/**
+- `app/modules/mcp/tools.py` — tool sem `seed` (reservado a teste/replay interno),
+  `visibility: Literal["public", "gm_only"]`, imports públicos via `app.modules.*`.
+- `app/modules/dice/__init__.py` — `__all__` define API pública do módulo.
+- `tests/` — cobertura de `ToolError`, schema sem seed/enum de visibility, host remoto
+  recusado (421), teste de fronteira de imports entre módulos e nome do teste de packs.
+
+---
+
+### `f9642b3` — Fix: hub WS resiliente
+
+**backend/**
+- `app/ws.py` — broadcast concorrente com timeout por socket (cliente lento não bloqueia
+  os demais), reserva de vaga antes do `accept()`, validação de papel e contagem de
+  conexões pendentes.
+- `app/main.py` — `author` do chat sanitizado (trim/limite de 80).
+- `tests/test_ws_hub.py` (novo) — papéis, exclusão, cliente morto/lento, limite
+  concorrente e papel inválido.
+
+---
+
+### `e227334` — Fix: iniciativa preserva turno e mutação GM-only
+
+**backend/**
+- `app/modules/initiative/__init__.py` — turno atual preservado ao adicionar/remover
+  entradas (inclusive remoção do atual), desempate estável por ordem de criação,
+  `name` com trim, `value` estrito e rotas de mutação (`POST`/`DELETE`/`next`) GM-only.
+- `tests/test_initiative.py` (novo) e `tests/test_app.py` — cenários de turno, validação
+  e 403 para jogador.
+
+---
+
+### `3bdec2c` — Fix: limites de configuração e ambiente isolado nos testes
+
+**backend/**
+- `app/config.py` — `Field` com limites/validação em `mcp_token`, `dice_max_dice` e
+  `max_connections`.
+- `tests/test_config.py`, `tests/conftest.py` — defaults/overrides de `mcp_token`,
+  `_env_file=None` e limpeza de `VTT_*` nos testes.
+
+---
+
+### `c1e253c` — Fix: sessão GM revogável e token com expiração
+
+**backend/**
+- `app/core/auth.py` — token de sessão GM v1 com nonce + timestamp e validação de
+  idade; logout revoga no servidor (rotaciona secret), invalidando cookie copiado.
+
+---
+
 ### `ffc39e1` — AGENTS.md para orquestradores
 
 **docs/**
