@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -17,14 +18,14 @@ from app.config import Settings, get_settings
 from app.core.auth import AUTH_COOKIE, ROLE_GM, ROLE_PLAYER, AuthService, register_auth_routes
 from app.core.events import EventDispatcher
 from app.core.registry import Registry, build_registry
-from app.modules import dice, initiative
+from app.modules import dice, initiative, mcp
 from app.ws import Hub
 
 log = logging.getLogger(__name__)
 
 
 def default_modules():
-    return [initiative.module, dice.module]
+    return [initiative.module, dice.module, mcp.module]
 
 
 def register_builtin_events(dispatcher: EventDispatcher) -> None:
@@ -73,7 +74,17 @@ def mount_frontend(app: FastAPI, dist: Path) -> None:
 
 def create_app(settings: Settings | None = None, registry: Registry | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="Caverna VTT", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        manager = getattr(app.state, "mcp_session_manager", None)
+        if manager is None:
+            yield
+            return
+        async with manager.run():
+            yield
+
+    app = FastAPI(title="Caverna VTT", version="0.1.0", lifespan=lifespan)
 
     app.state.settings = settings
     app.state.hub = Hub(max_connections=settings.max_connections)

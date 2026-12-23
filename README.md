@@ -90,11 +90,26 @@ cd backend && uv run python -m dmai extract --help
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `VTT_ENABLED_MODULES` | `initiative` | módulos internos ativos (lista ou `a,b`) |
+| `VTT_ENABLED_MODULES` | `initiative,dice,mcp` | módulos internos ativos (lista ou `a,b`) |
+| `VTT_MCP_TOKEN` | vazio | token Bearer do servidor MCP; vazio rejeita todas as requisições |
 | `VTT_DATABASE_URL` | `sqlite:///backend/vtt.db` | SQLite local / Postgres nuvem |
 | `VTT_FRONTEND_DIST` | `frontend/dist` | build estático servido |
 | `VTT_ASSETS_DIR` | `backend/assets` | mapas e tokens |
 | `VTT_MAX_CONNECTIONS` | `200` | limite do hub WS |
+
+## Servidor MCP (agentes)
+
+O backend expõe um servidor MCP (Streamable HTTP) em `http://127.0.0.1:8000/mcp/`
+(barra final obrigatória). Configure um token secreto e suba o servidor:
+
+```bash
+export VTT_MCP_TOKEN="troque-este-token"
+uv run --directory backend uvicorn app.main:app --reload
+```
+
+O cliente MCP envia `Authorization: Bearer $VTT_MCP_TOKEN`. Tools disponíveis:
+`dice_roll`, `initiative_list` e `initiative_next`. Sem `VTT_MCP_TOKEN` ou com token
+errado o endpoint responde 401; somente Host localhost é aceito na fase 1.
 
 ## Decisões
 

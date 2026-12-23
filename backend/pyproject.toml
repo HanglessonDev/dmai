@@ -8,6 +8,7 @@ dependencies = [
     "aiosqlite>=0.22.1",
     "astragal==0.1.0",
     "fastapi>=0.168.3",
+    "mcp==2.4.1",
     "pydantic-settings>=2.16.4",
     "pymupdf>=2.2",
     "pymupdf4llm>=2.2",

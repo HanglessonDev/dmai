@@ -7,7 +7,7 @@ def test_health_reports_enabled_modules(make_dice_app):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["modules"] == ["initiative", "dice"]
+    assert body["modules"] == ["initiative", "dice", "mcp"]
     assert body["connections"] == 0
 
 

@@ -21,7 +21,10 @@ class Settings(BaseSettings):
     )
 
     # Módulos internos ativos (ADR 0001). Aceita lista ou "a,b".
-    enabled_modules: tuple[str, ...] = ("initiative", "dice")
+    enabled_modules: tuple[str, ...] = ("initiative", "dice", "mcp")
+
+    # Servidor MCP (fase 1): token Bearer estático; vazio rejeita tudo.
+    mcp_token: str = ""
 
     # Módulo dice (spec 0001, §6.8)
     dice_max_dice: int = 100
