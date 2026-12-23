@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 from fastapi.testclient import TestClient
 from mcp import Client
@@ -51,3 +52,93 @@ def test_mcp_server_lists_and_calls_tools(make_dice_app):
             assert nxt.structured_content == {"turn": None}
 
     asyncio.run(scenario())
+
+
+def test_mcp_fail_closed_when_token_empty(make_dice_app):
+    """App com mcp_token vazio rejeita qualquer Bearer (fail-closed)."""
+    app = make_dice_app(mcp_token="")
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        assert client.post("/mcp/", json=INITIALIZE, headers=HEADERS).status_code == 401
+        wrong = {"Authorization": "Bearer qualquer", **HEADERS}
+        assert client.post("/mcp/", json=INITIALIZE, headers=wrong).status_code == 401
+
+
+def test_mcp_full_http_flow_with_session(make_dice_app):
+    """Fluxo MCP real via HTTP autenticado: initialize -> captura session-id -> tools/list -> tools/call."""
+    app = make_dice_app(mcp_token="test-token")
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        auth_headers = {"Authorization": "Bearer test-token", **HEADERS}
+
+        # 1. initialize + capturar Mcp-Session-Id
+        init_resp = client.post("/mcp/", json=INITIALIZE, headers=auth_headers)
+        assert init_resp.status_code == 200
+        session_id = init_resp.headers.get("Mcp-Session-Id")
+        assert session_id, "initialize deve devolver header Mcp-Session-Id"
+
+        # 2. notifications/initialized (obrigatório pelo protocolo)
+        notif = {
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized",
+            "params": {},
+        }
+        notif_headers = {**auth_headers, "Mcp-Session-Id": session_id}
+        notif_resp = client.post("/mcp/", json=notif, headers=notif_headers)
+        # O SDK pode aceitar 202 (accepted) ou 200 para notificações
+        assert notif_resp.status_code in (200, 202)
+
+        # 3. tools/list
+        list_req = {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+        list_resp = client.post("/mcp/", json=list_req, headers=notif_headers)
+        assert list_resp.status_code == 200
+        list_data = list_resp.json()
+        tool_names = sorted(t["name"] for t in list_data["result"]["tools"])
+        assert tool_names == ["dice_roll", "initiative_list", "initiative_next"]
+
+        # 4. tools/call dice_roll
+        call_req = {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "dice_roll", "arguments": {"formula": "2d6+1"}},
+        }
+        call_resp = client.post("/mcp/", json=call_req, headers=notif_headers)
+        assert call_resp.status_code == 200
+        call_data = call_resp.json()
+        assert call_data["result"]["isError"] is False
+        # structuredContent pode vir direto no result ou dentro de content[0].text
+        sc = call_data["result"].get("structuredContent")
+        if sc is None:
+            sc = json.loads(call_data["result"]["content"][0]["text"])
+        assert sc["formula"] == "2d6+1"
+
+        # 5. tools/call initiative_list
+        call_init = {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "initiative_list", "arguments": {}},
+        }
+        init_resp2 = client.post("/mcp/", json=call_init, headers=notif_headers)
+        assert init_resp2.status_code == 200
+        init_data = init_resp2.json()
+        assert init_data["result"]["isError"] is False
+
+
+def test_mcp_disabled_module_returns_404_and_trailing_slash(make_dice_app):
+    """Sem módulo mcp habilitado, /mcp/ deve 404; lifespan não quebra. Com mcp, /mcp sem barra redireciona 307 para /mcp/."""
+    # App SEM mcp
+    app_no_mcp = make_dice_app(enabled_modules=["initiative"])
+    with TestClient(app_no_mcp, base_url="http://localhost:8000") as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["modules"] == ["initiative"]
+        assert client.post("/mcp/", json=INITIALIZE, headers=HEADERS).status_code == 404
+        assert client.get("/mcp/", headers=HEADERS).status_code == 404
+
+    # App COM mcp - /mcp sem barra final deve redirecionar 307 para /mcp/
+    app_with_mcp = make_dice_app(mcp_token="test-token", enabled_modules=["initiative", "dice", "mcp"])
+    with TestClient(app_with_mcp, base_url="http://localhost:8000") as client:
+        auth_headers = {"Authorization": "Bearer test-token", **HEADERS}
+        resp_no_slash = client.post("/mcp", json=INITIALIZE, headers=auth_headers, follow_redirects=False)
+        assert resp_no_slash.status_code == 307
+        assert resp_no_slash.headers["location"] == "http://localhost:8000/mcp/"

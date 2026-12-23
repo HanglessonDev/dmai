@@ -1,9 +1,11 @@
 import asyncio
 
 import pytest
+from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app.modules.initiative import EntryCreate
+from app.modules.mcp.server import build_server
 from app.modules.mcp.tools import VttTools
 
 
@@ -65,3 +67,60 @@ def test_initiative_next_without_entries_returns_none(make_dice_app):
     tools = VttTools(app.state.dice, app.state.initiative)
 
     assert asyncio.run(tools.initiative_next()) == {"turn": None}
+
+
+def test_dice_roll_detailed_via_in_memory_client(make_dice_app):
+    """Teste detalhado de dice_roll via Client em memória (ignora auth HTTP)."""
+    app = make_dice_app()
+    tools = VttTools(app.state.dice, app.state.initiative)
+    server = build_server("test-token", tools)
+
+    async def scenario():
+        async with Client(server, raise_exceptions=False) as client:
+            # (a) chamada mínima: só formula
+            roll_min = await client.call_tool("dice_roll", {"formula": "1d6"})
+            assert roll_min.is_error is False
+            sc = roll_min.structured_content
+            assert sc["author"] == "MCP"
+            assert sc["visibility"] == "public"
+            assert sc["seed"] and isinstance(sc["seed"], str) and len(sc["seed"]) > 0
+
+            # (b) visibility="gm_only"
+            roll_gm = await client.call_tool("dice_roll", {"formula": "1d6", "visibility": "gm_only"})
+            assert roll_gm.is_error is False
+            assert roll_gm.structured_content["visibility"] == "gm_only"
+
+            # (c) erro de DiceError que não seja de fórmula: visibility inválida
+            roll_bad_vis = await client.call_tool("dice_roll", {"formula": "1d6", "visibility": "invalida"})
+            assert roll_bad_vis.is_error is True
+            # Mensagem deve conter o código real: invalid_visibility
+            err_text = roll_bad_vis.content[0].text
+            assert "invalid_visibility" in err_text
+
+    asyncio.run(scenario())
+
+
+def test_dice_roll_input_schema_defaults(make_dice_app):
+    """Confere defaults no inputSchema de dice_roll em list_tools."""
+    app = make_dice_app()
+    tools = VttTools(app.state.dice, app.state.initiative)
+    server = build_server("test-token", tools)
+
+    async def scenario():
+        async with Client(server, raise_exceptions=False) as client:
+            listed = await client.list_tools()
+            dice_tool = next(t for t in listed.tools if t.name == "dice_roll")
+            schema = dice_tool.input_schema
+            props = schema.get("properties", {})
+            # author default "MCP"
+            assert props.get("author", {}).get("default") == "MCP"
+            # visibility default "public"
+            assert props.get("visibility", {}).get("default") == "public"
+            # seed é opcional (não required)
+            required = schema.get("required", [])
+            assert "formula" in required
+            assert "author" not in required
+            assert "visibility" not in required
+            assert "seed" not in required
+
+    asyncio.run(scenario())
