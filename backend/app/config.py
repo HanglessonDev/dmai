@@ -1,11 +1,12 @@
 """Configuração do servidor (ADR 0002: local-first, SQLite local / Postgres nuvem)."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/config.py -> backend/ -> raiz do repo
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     # Módulos internos ativos (ADR 0001). Aceita lista ou "a,b".
-    enabled_modules: tuple[str, ...] = ("initiative", "dice", "mcp")
+    enabled_modules: Annotated[tuple[str, ...], NoDecode] = ("initiative", "dice", "mcp")
 
     # Servidor MCP (fase 1): token Bearer estático; vazio rejeita tudo.
     mcp_token: str = ""
@@ -44,6 +45,9 @@ class Settings(BaseSettings):
     @classmethod
     def _split_modules(cls, value: object) -> object:
         if isinstance(value, str):
+            if value.startswith("["):
+                parsed = json.loads(value)
+                return tuple(str(item).strip() for item in parsed if str(item).strip())
             return tuple(part.strip() for part in value.split(",") if part.strip())
         return value
 
