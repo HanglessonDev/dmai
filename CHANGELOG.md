@@ -8,6 +8,58 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ---
 
+### `f42c3c9` — MkDocs: spec 0002 indexada no plugin ask-ai
+
+**docs/**
+- `mkdocs.yml` — `docs/specs/0002-servidor-mcp.md` adicionada à seção "Especificações" do `ask-ai`;
+  build gera `site/specs/0002-servidor-mcp/` e indexa no `search_index.json`.
+
+---
+
+### `07c907e` — Testes: cobertura do servidor MCP ampliada
+
+**backend/**
+- `tests/test_mcp_app.py` — fluxo HTTP real autenticado (`initialize` → `Mcp-Session-Id` →
+  `tools/list` → `tools/call`), fail-closed com `mcp_token=""`, app sem módulo `mcp`
+  (lifespan ok, `/mcp/` → 404) e `/mcp` sem barra → `307` para `/mcp/`.
+- `tests/test_mcp_tools.py` — `dice_roll` via Client em memória: defaults
+  (`author="MCP"`, `visibility="public"`, `seed`), `gm_only`, erro `invalid_visibility`;
+  defaults no `inputSchema`.
+- Suíte: 79 testes backend.
+
+---
+
+### `4a5f412` — Fix: `VTT_ENABLED_MODULES` em CSV ou JSON no ambiente
+
+**backend/**
+- `app/config.py` — `enabled_modules` com `Annotated[tuple[str, ...], NoDecode]` (evita o
+  JSON-decode do pydantic-settings antes do validator); validator aceita `"a,b"`, JSON array
+  e lista/tupla.
+- `tests/test_config.py` (novo) — 7 testes de parsing/defaults.
+
+---
+
+### `427533c` — Servidor MCP (spec 0002): auth Bearer estático, tools e wiring
+
+**backend/**
+- `app/modules/mcp/` (novo) — `auth.py` (`StaticTokenVerifier` com `hmac.compare_digest`),
+  `tools.py` (`VttTools`: `dice_roll`, `initiative_list`, `initiative_next`; `DiceError` →
+  `ToolError`), `server.py` (`build_server` com `AuthSettings` scope `gm` e
+  `validate_token_resource=False`), `__init__.py` (`register` monta `/mcp` Streamable HTTP com
+  `json_response=True` e guarda `app.state.mcp`/`mcp_session_manager`).
+- `app/main.py` — módulo `mcp` em `default_modules()` e lifespan executando
+  `session_manager.run()`.
+- `app/config.py` — `mcp` entre os módulos padrão e `mcp_token` (`VTT_MCP_TOKEN`); dependência
+  `mcp==2.4.1` (`pyproject.toml`/`uv.lock`).
+- Testes: `test_mcp_auth.py`, `test_mcp_tools.py`, `test_mcp_app.py`; `test_app.py` espera
+  `["initiative", "dice", "mcp"]`.
+
+**docs/**
+- `README.md` — `VTT_ENABLED_MODULES` padrão `initiative,dice,mcp`, `VTT_MCP_TOKEN` e seção
+  "Servidor MCP (agentes)" (endpoint `/mcp/`, Bearer, tools).
+
+---
+
 ### `6bd99ac` — Papéis GM/jogador no core + rolagens privadas (`gm_only`)
 
 **backend/**
