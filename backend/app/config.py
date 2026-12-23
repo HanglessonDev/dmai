@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/config.py -> backend/ -> raiz do repo
@@ -25,13 +25,13 @@ class Settings(BaseSettings):
     enabled_modules: Annotated[tuple[str, ...], NoDecode] = ("initiative", "dice", "mcp")
 
     # Servidor MCP (fase 1): token Bearer estático; vazio rejeita tudo.
-    mcp_token: str = ""
+    mcp_token: str = Field(default="", max_length=512)
     # Issuer/resource OAuth do servidor MCP; metadata.
     mcp_issuer_url: str = "http://localhost:8000"
     mcp_resource_url: str = "http://localhost:8000/mcp/"
 
     # Módulo dice (spec 0001, §6.8)
-    dice_max_dice: int = 100
+    dice_max_dice: int = Field(default=100, ge=1, le=1000)
     dice_rate_limit: str = "10/10s"
     dice_3d: Literal["off", "on", "auto"] = "auto"
 
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     assets_dir: Path = BACKEND_ROOT / "assets"
 
     # Um worker por container; escala horizontal por afinidade de sala.
-    max_connections: int = 200
+    max_connections: int = Field(default=200, ge=1, le=10000)
 
     @field_validator("enabled_modules", mode="before")
     @classmethod

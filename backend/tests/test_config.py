@@ -1,7 +1,9 @@
 """Testes para configuração do servidor (ADR 0002)."""
 
-import os
 from app.config import Settings
+
+def _settings(**overrides):
+    return Settings(_env_file=None, **overrides)
 
 
 def test_enabled_modules_from_env_comma_separated(monkeypatch):
@@ -30,11 +32,10 @@ def test_enabled_modules_from_constructor_tuple():
     assert s.enabled_modules == ("initiative", "dice", "mcp")
 
 
-def test_enabled_modules_default():
+def test_enabled_modules_default(monkeypatch):
     """Default deve ser ('initiative', 'dice', 'mcp')."""
-    # Garantir que não há env var interferindo
-    os.environ.pop("VTT_ENABLED_MODULES", None)
-    s = Settings()
+    monkeypatch.delenv("VTT_ENABLED_MODULES", raising=False)
+    s = _settings()
     assert s.enabled_modules == ("initiative", "dice", "mcp")
 
 
@@ -52,10 +53,10 @@ def test_enabled_modules_env_json_with_spaces(monkeypatch):
     assert s.enabled_modules == ("initiative", "dice")
 
 
-def test_mcp_issuer_url_default():
+def test_mcp_issuer_url_default(monkeypatch):
     """Default do mcp_issuer_url deve ser http://localhost:8000."""
-    os.environ.pop("VTT_MCP_ISSUER_URL", None)
-    s = Settings()
+    monkeypatch.delenv("VTT_MCP_ISSUER_URL", raising=False)
+    s = _settings()
     assert s.mcp_issuer_url == "http://localhost:8000"
 
 
@@ -66,11 +67,19 @@ def test_mcp_issuer_url_from_env(monkeypatch):
     assert s.mcp_issuer_url == "https://vtt.exemplo.com"
 
 
-def test_mcp_resource_url_default():
+def test_mcp_resource_url_default(monkeypatch):
     """Default do mcp_resource_url deve ser http://localhost:8000/mcp/."""
-    os.environ.pop("VTT_MCP_RESOURCE_URL", None)
-    s = Settings()
+    monkeypatch.delenv("VTT_MCP_RESOURCE_URL", raising=False)
+    s = _settings()
     assert s.mcp_resource_url == "http://localhost:8000/mcp/"
+
+def test_mcp_token_default_is_empty(monkeypatch):
+    monkeypatch.delenv("VTT_MCP_TOKEN", raising=False)
+    assert _settings().mcp_token == ""
+
+def test_mcp_token_from_env(monkeypatch):
+    monkeypatch.setenv("VTT_MCP_TOKEN", "segredo-mcp")
+    assert _settings().mcp_token == "segredo-mcp"
 
 
 def test_mcp_resource_url_from_env(monkeypatch):
