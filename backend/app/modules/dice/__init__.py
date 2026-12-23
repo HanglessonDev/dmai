@@ -161,3 +161,7 @@ module = Module(
     register=register,
     ui_slots={"bottom_bar": "dice-bar", "right_panel": "roll-feed", "ws": "dice"},
 )
+
+# API pública do módulo para outros módulos (ex.: MCP). Importar daqui,
+# nunca de submódulos internos como .models/.service.
+__all__ = ["DiceError", "DiceService", "RollEnvelope", "module"]

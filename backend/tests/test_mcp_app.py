@@ -142,3 +142,11 @@ def test_mcp_disabled_module_returns_404_and_trailing_slash(make_dice_app):
         resp_no_slash = client.post("/mcp", json=INITIALIZE, headers=auth_headers, follow_redirects=False)
         assert resp_no_slash.status_code == 307
         assert resp_no_slash.headers["location"] == "http://localhost:8000/mcp/"
+
+def test_mcp_remote_host_is_rejected_by_sdk_allowlist(make_dice_app):
+    """Host fora de localhost recebe 421 mesmo com Bearer válido."""
+    app = make_dice_app(mcp_token="test-token")
+    with TestClient(app, base_url="http://mesa.example.com") as client:
+        headers = {"Authorization": "Bearer test-token", **HEADERS}
+        response = client.post("/mcp/", json=INITIALIZE, headers=headers)
+        assert response.status_code == 421

@@ -103,5 +103,28 @@ def test_service_uses_only_the_injected_engine_port():
             assert getattr(exc, "code", None).value == "too_many_dice"
         else:
             raise AssertionError("deveria propagar DiceError")
-
     asyncio.run(scenario())
+
+def test_cross_module_imports_only_via_public_package():
+    """Módulo não importa submódulo interno de outro módulo.
+    Adapter com depends_on (ex.: mcp) pode importar a API pública do
+    pacote (`app.modules.dice`), nunca `app.modules.dice.models`.
+    """
+    violations = []
+    modules_root = APP_ROOT / "modules"
+    for path in modules_root.rglob("*.py"):
+        source_module = path.relative_to(modules_root).parts[0]
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            for name in names:
+                parts = name.split(".")
+                if len(parts) >= 3 and parts[:2] == ["app", "modules"]:
+                    target_module = parts[2]
+                    if target_module != source_module and len(parts) > 3:
+                        violations.append(f"{path.relative_to(APP_ROOT)} -> {name}")
+    assert violations == []

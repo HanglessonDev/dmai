@@ -17,7 +17,7 @@ def test_roll_record_known_answer_fixed_seed():
     assert [d["dropped_by"] for d in record["dice"]] == [None, None, None, "kh"]
 
 
-def test_all_shipped_packs_are_loaded():
+def test_pbta_and_cofd_packs_are_loaded():
     engine = Engine()
 
     pbta = engine.roll("2d6+1 pbta", seed="demo")

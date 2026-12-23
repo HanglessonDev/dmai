@@ -90,12 +90,10 @@ def test_dice_roll_detailed_via_in_memory_client(make_dice_app):
             assert roll_gm.is_error is False
             assert roll_gm.structured_content["visibility"] == "gm_only"
 
-            # (c) erro de DiceError que não seja de fórmula: visibility inválida
+            # (c) visibility inválida é barrada no schema (Literal), antes
+            # de executar a tool.
             roll_bad_vis = await client.call_tool("dice_roll", {"formula": "1d6", "visibility": "invalida"})
             assert roll_bad_vis.is_error is True
-            # Mensagem deve conter o código real: invalid_visibility
-            err_text = roll_bad_vis.content[0].text
-            assert "invalid_visibility" in err_text
 
     asyncio.run(scenario())
 
@@ -114,9 +112,11 @@ def test_dice_roll_input_schema_defaults(make_dice_app):
             props = schema.get("properties", {})
             # author default "MCP"
             assert props.get("author", {}).get("default") == "MCP"
-            # visibility default "public"
+            # visibility default "public" e enumerada no schema
             assert props.get("visibility", {}).get("default") == "public"
-            # seed é opcional (não required)
+            assert props.get("visibility", {}).get("enum") == ["public", "gm_only"]
+            # seed NÃO é exposto ao cliente MCP (spec 0001: só teste/replay)
+            assert "seed" not in props
             required = schema.get("required", [])
             assert "formula" in required
             assert "author" not in required
