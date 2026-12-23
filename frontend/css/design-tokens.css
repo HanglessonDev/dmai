@@ -58,7 +58,7 @@
   --vtt-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4);
 
   /* ── Tipografia ── */
-  --vtt-font-sans:   ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --vtt-font-sans:   ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
   --vtt-font-serif:  ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --vtt-font-mono:   ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -75,11 +75,11 @@
   --vtt-font-semibold: 600;
   --vtt-font-bold: 700;
 
-  /* ── Z-index ── */
-  --vtt-z-canvas: 0;
-  --vtt-z-panel: 10;
-  --vtt-z-modal: 100;
-  --vtt-z-tooltip: 200;
+  /* ── Ícones ── */
+  --vtt-icon-xs: 14px;
+  --vtt-icon-sm: 16px;
+  --vtt-icon-md: 20px; /* padrão barras de ferramenta */
+  --vtt-icon-lg: 24px;
 }
 
 /* ── Modo escuro forçado (sempre) ── */

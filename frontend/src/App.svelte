@@ -6,6 +6,10 @@
   import RightPanel from "./lib/components/RightPanel.svelte";
   import BottomBar from "./lib/components/BottomBar.svelte";
   import { createSocket } from "./lib/ws.js";
+  import { auth, loadSession } from "./lib/stores/auth.svelte.js";
+  import { applyResult, replaceHistory, rolls } from "./lib/stores/rolls.svelte.js";
+
+  let isGm = $derived(auth.role === "gm");
 
   let tokens = $state([
     { id: "t1", name: "Goblin Batedor", x: 240, y: 200, hp: 14, maxHp: 14, kind: "enemy" },
@@ -31,6 +35,11 @@
   let activeNav = $state("map");
   let rightTab = $state("inspector");
 
+  /** @type {{ request_id: string, expr: string } | null} */
+  let pendingRoll = $state(null);
+  let rollError = $state("");
+  let requestSeq = 0;
+
   /** @type {{ send: (m: object) => boolean, close: () => void } | null} */
   let socket = null;
   let messageSeq = 0;
@@ -40,21 +49,49 @@
     messages.push({ id: `m${Date.now()}-${messageSeq}`, ...message });
   }
 
-  function handleRoll(result) {
-    pushMessage({
-      kind: "roll",
-      author: "Você",
-      text: result.text,
-      total: result.total,
-    });
-    socket?.send({ type: "roll", expression: result.text });
+  async function loadHistory() {
+    try {
+      const response = await fetch("/api/modules/dice/rolls?limit=50");
+      if (!response.ok) return;
+      replaceHistory(await response.json());
+    } catch {
+      // Sem conexão: o próximo "online" tenta de novo.
+    }
   }
 
-  function quickRoll(token) {
-    handleRoll({
-      text: `${token.name}: 1d20 → ${1 + Math.floor(Math.random() * 20)}`,
-      total: 0,
+  /** Envia `dice.roll`; o resultado volta pelo broadcast `dice.result`. */
+  function requestRoll(expr, visibility = "public") {
+    if (connection !== "online") {
+      rollError = "sem conexão com o servidor";
+      return;
+    }
+    requestSeq += 1;
+    const request_id = `c-${Date.now().toString(36)}-${requestSeq}`;
+    const targetVisibility = visibility === "gm_only" && isGm ? "gm_only" : "public";
+    pendingRoll = { request_id, expr };
+    rollError = "";
+    const sent = socket?.send({
+      type: "dice.roll",
+      request_id,
+      expr,
+      visibility: targetVisibility,
     });
+    if (!sent) {
+      pendingRoll = null;
+      rollError = "sem conexão com o servidor";
+    }
+  }
+
+  /** Login/logout de Mestre muda o papel no servidor: reabre o WS e recarrega o feed. */
+  function handleRoleChange() {
+    pendingRoll = null;
+    rollError = "";
+    socket?.reconnect();
+    loadHistory();
+  }
+
+  function quickRoll() {
+    requestRoll("1d20");
   }
 
   function sendChat(text) {
@@ -68,15 +105,35 @@
   }
 
   onMount(() => {
+    loadSession();
     socket = createSocket({
       onStatus: (status) => {
         connection = status;
+        if (status === "online") {
+          rollError = "";
+          loadHistory();
+        } else if (status === "offline" && pendingRoll) {
+          pendingRoll = null;
+          rollError = "conexão perdida — tente novamente";
+        }
       },
       onMessage: (payload) => {
         if (payload.type === "welcome") {
           pushMessage({ kind: "system", text: payload.text ?? "Conectado ao servidor." });
         } else if (payload.type === "chat") {
           pushMessage({ kind: "chat", author: payload.author ?? "Servidor", text: payload.text });
+        } else if (payload.type === "dice.result") {
+          applyResult(payload);
+          if (pendingRoll && payload.request_id === pendingRoll.request_id) {
+            pendingRoll = null;
+            rollError = "";
+            rightTab = "rolls";
+          }
+        } else if (payload.type === "dice.error") {
+          if (!payload.request_id || pendingRoll?.request_id === payload.request_id) {
+            pendingRoll = null;
+            rollError = payload.message || "erro ao rolar";
+          }
         }
       },
     });
@@ -86,7 +143,10 @@
 </script>
 
 <div class="vtt-app">
-  <TopBar {connection} />
+  <div class="sr-only" aria-live="polite" aria-atomic="true">
+    {rolls.announcement}
+  </div>
+  <TopBar {connection} onrolechange={handleRoleChange} />
 
   <div class="vtt-main">
     <Sidebar bind:active={activeNav} />
@@ -100,5 +160,14 @@
     />
   </div>
 
-  <BottomBar {initiative} {turnIndex} onroll={handleRoll} onnext={nextTurn} />
+  <BottomBar
+    {initiative}
+    {turnIndex}
+    onroll={requestRoll}
+    onnext={nextTurn}
+    rollBusy={pendingRoll !== null}
+    {rollError}
+    rollDisabled={connection !== "online"}
+    {isGm}
+  />
 </div>

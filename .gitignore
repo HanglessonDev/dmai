@@ -23,7 +23,18 @@ assets/
 .env.*
 !.env.example
 
+# Conteúdo pessoal / conteúdo de exemplo (não versionar)
+aventuras prontas/
+a_most_potent_brew/
+tinta-vermelha-aventura-dnd.pdf
+
 # Testes / ferramentas
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+
+# Processos do dev local (scripts/dev.py)
+.vtt-dev-pids
+
+# MkDocs build output
+site/

@@ -1,26 +1,38 @@
 <script>
+  import { Map, Users, BookOpen, Image, Sword } from "lucide-svelte";
+
   let { active = $bindable("map") } = $props();
 
-  const ITEMS = [
-    { id: "map", icon: "🗺️", label: "Mapa" },
-    { id: "actors", icon: "👤", label: "Atores" },
-    { id: "journal", icon: "📔", label: "Diário" },
-    { id: "assets", icon: "🖼️", label: "Assets" },
-    { id: "initiative", icon: "⚔️", label: "Iniciativa" },
-  ];
+  const ICONS = {
+    map: Map,
+    actors: Users,
+    journal: BookOpen,
+    assets: Image,
+    initiative: Sword,
+  };
+
+  const LABELS = {
+    map: "Mapa",
+    actors: "Atores",
+    journal: "Diário",
+    assets: "Assets",
+    initiative: "Iniciativa",
+  };
+
+  const ITEMS = Object.entries(ICONS).map(([id, Icon]) => ({ id, Icon }));
 </script>
 
 <aside class="vtt-sidebar vtt-sidebar--collapsed">
   <nav class="vtt-nav">
-    {#each ITEMS as item (item.id)}
+    {#each ITEMS as { id, Icon } (id)}
       <button
         class="nav-item"
-        class:nav-item--active={active === item.id}
-        title={item.label}
-        aria-label={item.label}
-        onclick={() => (active = item.id)}
+        class:nav-item--active={active === id}
+        title={LABELS[id]}
+        aria-label={LABELS[id]}
+        onclick={() => (active = id)}
       >
-        <span class="nav-item__icon">{item.icon}</span>
+        <Icon size={20} strokeWidth={2} class="nav-item__icon" />
       </button>
     {/each}
   </nav>

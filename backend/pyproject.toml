@@ -3,8 +3,10 @@ name = "dmai"
 version = "0.1.0"
 description = "Caverna VTT — backend FastAPI + CLI dmai"
 readme = "../README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = [
+    "aiosqlite>=0.22.1",
+    "astragal==0.1.0",
     "fastapi>=0.168.3",
     "pydantic-settings>=2.16.4",
     "pymupdf>=2.2",

@@ -18,6 +18,7 @@ Cada lado é um projeto autocontido: `backend/` é o projeto Python (uv) e `fron
 │   │   ├── config.py         # Settings (VTT_* via env)
 │   │   ├── ws.py             # Hub de conexões WebSocket
 │   │   ├── core/
+│   │   │   ├── auth.py       # AuthService (GM roles, JWT auth)
 │   │   │   ├── registry.py   # Module + Registry (ADR 0001)
 │   │   │   └── events.py     # dispatcher de eventos WS
 │   │   └── modules/
@@ -51,6 +52,18 @@ cloudflared tunnel --url http://127.0.0.1:8000
 ```
 
 De qualquer diretório: `uv run --directory backend uvicorn app.main:app --reload`.
+
+### Papel de Mestre (GM)
+
+Na primeira vez, abra o app **no computador onde o servidor roda** (`localhost`) e clique
+em **Jogador** no topo para definir a senha do Mestre (mínimo 4 caracteres). Depois é só
+entrar como Mestre de qualquer dispositivo usando essa senha. Nenhuma variável de
+ambiente/config é necessária; a senha fica com hash no banco local.
+
+Como Mestre, o `DiceBar` mostra o botão **“Só para mim”**: a rolagem `gm_only` é
+entregue só a conexões de Mestre (WS e histórico/REST); jogadores não recebem nem o
+resultado nem o registro. A mesma camada de papel (`app/core/auth.py`) é reutilizável
+por outros módulos.
 
 ## Desenvolvimento
 
@@ -87,3 +100,4 @@ cd backend && uv run python -m dmai extract --help
 
 - [ADR 0001](docs/adr/0001-arquitetura-modular.md) — monólito modular com registry
 - [ADR 0002](docs/adr/0002-deploy-e-frontend.md) — local-first + container; Svelte 5 + Vite
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — API de código e fluxo de dados

@@ -1,31 +1,23 @@
-from pathlib import Path
-
 from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.main import create_app
 
-
-def make_app(**overrides):
-    settings = Settings(
-        frontend_dist=Path(overrides.pop("frontend_dist", "__missing_dist__")),
-        **overrides,
-    )
-    return create_app(settings)
-
-
-def test_health_reports_enabled_modules():
-    client = TestClient(make_app())
+def test_health_reports_enabled_modules(make_dice_app):
+    client = TestClient(make_dice_app())
     response = client.get("/api/health")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["modules"] == ["initiative"]
+    assert body["modules"] == ["initiative", "dice"]
     assert body["connections"] == 0
 
 
-def test_initiative_module_routes_work():
-    client = TestClient(make_app())
+def test_public_config_exposes_dice_3d(make_dice_app):
+    client = TestClient(make_dice_app())
+    assert client.get("/api/config").json() == {"dice_3d": "auto"}
+
+
+def test_initiative_module_routes_work(make_dice_app):
+    client = TestClient(make_dice_app())
     created = client.post(
         "/api/modules/initiative/entries", json={"name": "Alaric", "value": 19}
     )
@@ -40,14 +32,15 @@ def test_initiative_module_routes_work():
     assert client.delete("/api/modules/initiative/entries/1").status_code == 404
 
 
-def test_disabled_module_is_not_mounted():
-    client = TestClient(make_app(enabled_modules=()))
+def test_disabled_module_is_not_mounted(make_dice_app):
+    client = TestClient(make_dice_app(enabled_modules=()))
     assert client.get("/api/modules/initiative/entries").status_code == 404
+    assert client.get("/api/modules/dice/packs").status_code == 404
     assert client.get("/api/health").json()["modules"] == []
 
 
-def test_websocket_welcome_and_chat_broadcast():
-    client = TestClient(make_app())
+def test_websocket_welcome_and_chat_broadcast(make_dice_app):
+    client = TestClient(make_dice_app())
     with client.websocket_connect("/ws") as ws:
         welcome = ws.receive_json()
         assert welcome["type"] == "welcome"
@@ -60,14 +53,15 @@ def test_websocket_welcome_and_chat_broadcast():
         assert ws.receive_json() == {"type": "pong"}
 
 
-def test_spa_serves_built_frontend(tmp_path):
+def test_spa_serves_built_frontend(tmp_path, make_dice_app):
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<html>ok</html>", encoding="utf-8")
     (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
 
-    client = TestClient(make_app(frontend_dist=dist))
+    client = TestClient(make_dice_app(frontend_dist=dist))
     assert client.get("/").text == "<html>ok</html>"
     assert client.get("/campanha/123").text == "<html>ok</html>"  # fallback da SPA
     assert client.get("/assets/app.js").text == "console.log(1)"
     assert client.get("/api/nao-existe").status_code == 404
+

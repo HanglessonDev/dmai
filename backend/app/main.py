@@ -14,16 +14,17 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
+from app.core.auth import AUTH_COOKIE, ROLE_GM, ROLE_PLAYER, AuthService, register_auth_routes
 from app.core.events import EventDispatcher
 from app.core.registry import Registry, build_registry
-from app.modules import initiative
+from app.modules import dice, initiative
 from app.ws import Hub
 
 log = logging.getLogger(__name__)
 
 
 def default_modules():
-    return [initiative.module]
+    return [initiative.module, dice.module]
 
 
 def register_builtin_events(dispatcher: EventDispatcher) -> None:
@@ -76,8 +77,10 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
 
     app.state.settings = settings
     app.state.hub = Hub(max_connections=settings.max_connections)
+    app.state.auth = AuthService(settings.database_url)
     app.state.dispatcher = dispatcher = EventDispatcher()
     register_builtin_events(dispatcher)
+    register_auth_routes(app, app.state.auth)
 
     registry = registry or build_registry(default_modules())
     registry.mount(app, settings.enabled_modules)
@@ -90,10 +93,15 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
             "connections": app.state.hub.count,
         }
 
+    @app.get("/api/config", tags=["core"])
+    def public_config() -> dict[str, object]:
+        return {"dice_3d": settings.dice_3d}
+
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
         hub: Hub = app.state.hub
-        if not await hub.connect(websocket):
+        is_gm = app.state.auth.is_gm_token(websocket.cookies.get(AUTH_COOKIE))
+        if not await hub.connect(websocket, role=ROLE_GM if is_gm else ROLE_PLAYER):
             return
         try:
             await hub.send(websocket, {"type": "welcome", "text": "Conectado ao servidor."})
