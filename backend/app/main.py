@@ -33,8 +33,9 @@ def register_builtin_events(dispatcher: EventDispatcher) -> None:
         text = str(payload.get("text", "")).strip()[:2000]
         if not text:
             return
+        author = str(payload.get("author") or "Jogador").strip()[:80] or "Jogador"
         await app.state.hub.broadcast(
-            {"type": "chat", "text": text, "author": str(payload.get("author") or "Jogador")}
+            {"type": "chat", "text": text, "author": author}
         )
 
     async def on_ping(payload: dict, websocket: WebSocket, app: FastAPI) -> None:
