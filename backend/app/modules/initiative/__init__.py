@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from app.core.auth import request_is_gm
 from app.core.registry import Module
+from .gateway import InitiativeGateway
 
 PREFIX = "/api/modules/initiative"
 
@@ -92,6 +93,12 @@ class InitiativeState:
 def register(app) -> None:  # noqa: ANN001 — contrato do registry: register(app)
     state = InitiativeState()
     app.state.initiative = state
+    app.state.initiative_gateway = InitiativeGateway(
+        state,
+        hub=app.state.hub,
+        audit_log=app.state.audit_log,
+        idempotency=app.state.idempotency,
+    )
     def require_gm(request: Request) -> None:
         # Leitura é pública pra mesa; mutar combate é do mestre. Sem
         # identidade de jogador/assento, não há como autorizar "o dono"
@@ -129,3 +136,5 @@ module = Module(
     register=register,
     ui_slots={"bottom_bar": "initiative-bar", "ws": "initiative"},
 )
+
+__all__ = ["Entry", "EntryCreate", "InitiativeGateway", "InitiativeState", "module"]

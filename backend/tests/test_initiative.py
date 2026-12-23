@@ -1,8 +1,15 @@
 """Iniciativa: turno sobrevive a add/remove; mutação REST é GM-only."""
+import asyncio
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from app.modules.initiative import EntryCreate, InitiativeState
+
+from app.core.actors import Actor, ActionError, mcp_actor
+from app.core.audit import MemoryAuditLog
+from app.core.idempotency import MemoryIdempotencyStore
+from app.modules.initiative import EntryCreate, InitiativeGateway, InitiativeState
 
 def _state(*entries):
     state = InitiativeState()
@@ -63,3 +70,229 @@ def test_rest_mutations_require_gm(make_dice_app):
         "/api/modules/initiative/entries", json={"name": "Ana", "value": 10}
     )
     assert created.status_code == 201
+
+
+# --- Gateway tests ---
+
+
+class FakeHub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[dict[str, Any], set[str] | None]] = []
+
+    async def broadcast(self, message: dict[str, Any], *, roles: set[str] | None = None) -> None:
+        self.calls.append((message, roles))
+
+
+def _make_state_with_entries():
+    """Estado com A=10, B=5, turno inicial 0."""
+    state = InitiativeState()
+    state.add(EntryCreate(name="A", value=10))
+    state.add(EntryCreate(name="B", value=5))
+    return state
+
+
+def _gm_actor(client_id: str = "gm-agent") -> Actor:
+    return mcp_actor(client_id, "gm", "gm")
+
+
+def _player_actor(client_id: str = "player-agent") -> Actor:
+    return mcp_actor(client_id, "player", "player")
+
+
+def run_async(coro):
+    return asyncio.run(coro)
+
+
+def test_gateway_gm_advances_and_broadcasts():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    response = run_async(gateway.next_turn(gm))
+
+    assert response == {"turn": 1}
+    assert len(hub.calls) == 1
+    msg, roles = hub.calls[0]
+    assert roles is None
+    assert msg["type"] == "initiative.updated"
+    assert msg["turn"] == 1
+    assert [entry["name"] for entry in msg["entries"]] == ["A", "B"]
+
+    recent = audit.recent(1)
+    assert len(recent) == 1
+    entry = recent[0]
+    assert entry.status == "ok"
+    assert entry.action == "initiative_next"
+    assert entry.result_ref == "turn:1"
+
+
+def test_gateway_player_forbidden():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    player = _player_actor()
+
+    try:
+        run_async(gateway.next_turn(player))
+        assert False, "esperava ActionError"
+    except ActionError as exc:
+        assert exc.code == "forbidden"
+        assert exc.status_code == 403
+
+    assert state.turn == 0
+    assert len(hub.calls) == 0
+
+    recent = audit.recent(1)
+    assert recent[0].status == "error"
+    assert recent[0].error_code == "forbidden"
+
+
+def test_gateway_replay_same_key_no_double_advance():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    response1 = run_async(gateway.next_turn(gm, idempotency_key="next-1"))
+    response2 = run_async(gateway.next_turn(gm, idempotency_key="next-1"))
+
+    assert response1 == {"turn": 1}
+    assert response2 == {"turn": 1}
+    assert state.turn == 1
+    assert len(hub.calls) == 1
+
+    recent = audit.recent(2)
+    statuses = [e.status for e in recent]
+    assert "ok" in statuses
+    assert "replayed" in statuses
+
+
+def test_gateway_blank_key_no_idempotency():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    response1 = run_async(gateway.next_turn(gm, idempotency_key="   "))
+    response2 = run_async(gateway.next_turn(gm, idempotency_key="   "))
+
+    assert response1 == {"turn": 1}
+    assert response2 == {"turn": 0}  # volta ao início com 2 entradas
+    assert state.turn == 0
+    assert len(hub.calls) == 2
+
+    recent = audit.recent(2)
+    assert all(e.status == "ok" for e in recent)
+    assert not any(e.status == "replayed" for e in recent)
+
+
+def test_gateway_empty_state():
+    state = InitiativeState()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    response = run_async(gateway.next_turn(gm))
+
+    assert response == {"turn": None}
+    assert len(hub.calls) == 1
+    msg, roles = hub.calls[0]
+    assert msg["type"] == "initiative.updated"
+    assert msg["turn"] is None
+    assert msg["entries"] == []
+
+    recent = audit.recent(1)
+    assert recent[0].status == "ok"
+    assert recent[0].result_ref == "turn:None"
+
+
+def test_gateway_invalid_long_key():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    long_key = "x" * 129
+    try:
+        run_async(gateway.next_turn(gm, idempotency_key=long_key))
+        assert False, "esperava ActionError"
+    except ActionError as exc:
+        assert exc.code == "invalid_idempotency_key"
+        assert exc.status_code == 400
+
+    assert state.turn == 0
+    assert len(hub.calls) == 0
+
+    recent = audit.recent(1)
+    assert recent[0].status == "error"
+    assert recent[0].error_code == "invalid_idempotency_key"
+
+
+def test_gateway_same_key_different_client_no_replay():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm1 = _gm_actor("gm-agent-1")
+    gm2 = _gm_actor("gm-agent-2")
+
+    response1 = run_async(gateway.next_turn(gm1, idempotency_key="next-1"))
+    response2 = run_async(gateway.next_turn(gm2, idempotency_key="next-1"))
+
+    assert response1 == {"turn": 1}
+    assert response2 == {"turn": 0}  # segundo GM avança de novo
+    assert state.turn == 0
+    assert len(hub.calls) == 2
+
+    recent = audit.recent(2)
+    assert all(e.status == "ok" for e in recent)
+    assert not any(e.status == "replayed" for e in recent)
+
+
+def test_gateway_concurrency_same_key_advances_once():
+    state = _make_state_with_entries()
+    hub = FakeHub()
+    audit = MemoryAuditLog()
+    idempotency = MemoryIdempotencyStore()
+
+    gateway = InitiativeGateway(state, hub=hub, audit_log=audit, idempotency=idempotency)
+    gm = _gm_actor()
+
+    async def run_both():
+        return await asyncio.gather(
+            gateway.next_turn(gm, idempotency_key="next-1"),
+            gateway.next_turn(gm, idempotency_key="next-1"),
+        )
+
+    response1, response2 = run_async(run_both())
+
+    assert response1 == {"turn": 1}
+    assert response2 == {"turn": 1}
+    assert state.turn == 1
+    assert len(hub.calls) == 1
+
+    recent = audit.recent(2)
+    statuses = [e.status for e in recent]
+    assert "ok" in statuses
+    assert "replayed" in statuses
