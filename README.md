@@ -92,6 +92,8 @@ cd backend && uv run python -m dmai extract --help
 |---|---|---|
 | `VTT_ENABLED_MODULES` | `initiative,dice,mcp` | módulos internos ativos (lista ou `a,b`) |
 | `VTT_MCP_TOKEN` | vazio | token Bearer do servidor MCP; vazio rejeita todas as requisições |
+| `VTT_MCP_ISSUER_URL` | `http://localhost:8000` | issuer OAuth/OIDC do servidor MCP (metadata) |
+| `VTT_MCP_RESOURCE_URL` | `http://localhost:8000/mcp/` | resource server URL do MCP (audience do token) |
 | `VTT_DATABASE_URL` | `sqlite:///backend/vtt.db` | SQLite local / Postgres nuvem |
 | `VTT_FRONTEND_DIST` | `frontend/dist` | build estático servido |
 | `VTT_ASSETS_DIR` | `backend/assets` | mapas e tokens |

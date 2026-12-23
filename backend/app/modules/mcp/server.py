@@ -10,7 +10,13 @@ from .auth import StaticTokenVerifier
 from .tools import VttTools
 
 
-def build_server(token: str, tools: VttTools) -> MCPServer:
+def build_server(
+    token: str,
+    tools: VttTools,
+    *,
+    issuer_url: str = "http://localhost:8000",
+    resource_url: str = "http://localhost:8000/mcp/",
+) -> MCPServer:
     server = MCPServer(
         name="caverna-vtt",
         instructions=(
@@ -20,8 +26,8 @@ def build_server(token: str, tools: VttTools) -> MCPServer:
         ),
         token_verifier=StaticTokenVerifier(token),
         auth=AuthSettings(
-            issuer_url=AnyHttpUrl("http://localhost:8000"),
-            resource_server_url=AnyHttpUrl("http://localhost:8000/mcp/"),
+            issuer_url=AnyHttpUrl(issuer_url),
+            resource_server_url=AnyHttpUrl(resource_url),
             required_scopes=["gm"],
             validate_token_resource=False,
         ),

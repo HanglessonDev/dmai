@@ -13,7 +13,12 @@ from .tools import VttTools
 def register(app: FastAPI) -> None:
     settings = app.state.settings
     tools = VttTools(app.state.dice, app.state.initiative)
-    server = build_server(settings.mcp_token, tools)
+    server = build_server(
+        settings.mcp_token,
+        tools,
+        issuer_url=settings.mcp_issuer_url,
+        resource_url=settings.mcp_resource_url,
+    )
     app.mount(
         "/mcp",
         server.streamable_http_app(streamable_http_path="/", json_response=True),

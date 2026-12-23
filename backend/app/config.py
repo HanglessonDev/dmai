@@ -26,6 +26,9 @@ class Settings(BaseSettings):
 
     # Servidor MCP (fase 1): token Bearer estático; vazio rejeita tudo.
     mcp_token: str = ""
+    # Issuer/resource OAuth do servidor MCP; metadata.
+    mcp_issuer_url: str = "http://localhost:8000"
+    mcp_resource_url: str = "http://localhost:8000/mcp/"
 
     # Módulo dice (spec 0001, §6.8)
     dice_max_dice: int = 100
