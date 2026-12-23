@@ -211,11 +211,41 @@ frontend/src/*.svelte → frontend/dist/ → servido por FastAPI StaticFiles
 
 ---
 
+### Módulo `mcp` (spec 0002)
+
+```
+backend/app/modules/mcp/
+├── __init__.py     # Module + register(): monta /mcp, app.state.mcp + mcp_session_manager
+├── auth.py         # StaticTokenVerifier (hmac.compare_digest, scope gm, token vazio ⇒ rejeita tudo)
+├── server.py       # build_server(token, tools, *, issuer_url, resource_url) com MCPServer, AuthSettings, required_scopes=["gm"], validate_token_resource=False
+└── tools.py        # VttTools: dice_roll, initiative_list, initiative_next; DiceError ⇒ ToolError("codigo: mensagem")
+```
+
+**Arquivos e responsabilidades:**
+- `auth.py`: `StaticTokenVerifier` compara o Bearer token em tempo constante (`hmac.compare_digest`); se `VTT_MCP_TOKEN` vazio, rejeita qualquer token; token válido devolve `AccessToken(token=..., client_id="mcp-agent", scopes=["gm"])`.
+- `tools.py`: `VttTools(dice, initiative)` expõe três tools assíncronas:
+  - `dice_roll(formula, author="MCP", visibility="public", seed=None) -> RollEnvelope` — delega a `DiceService.roll`; `DiceError` vira `ToolError(f"{code}: {message}")`.
+  - `initiative_list() -> {"turn": int, "entries": [...]}` — serializa `InitiativeState.list()` (ordenado por `value` desc).
+  - `initiative_next() -> {"turn": int | None}` — delega a `InitiativeState.next_turn()`.
+- `server.py`: `build_server(token, tools)` cria `MCPServer(name="caverna-vtt", token_verifier=StaticTokenVerifier(token), auth=AuthSettings(issuer_url=..., resource_server_url=..., required_scopes=["gm"], validate_token_resource=False))` e registra as três tools via `add_tool`.
+- `__init__.py`: `register(app)` obtém `settings.mcp_token`, cria `VttTools(app.state.dice, app.state.initiative)`, chama `build_server`, monta `app.mount("/mcp", server.streamable_http_app(streamable_http_path="/", json_response=True))` e guarda `app.state.mcp` e `app.state.mcp_session_manager`. `Module(name="mcp", depends_on=("dice","initiative"), provides=("mcp",))`.
+
+**Wiring em `main.py`:** `mcp.module` incluído em `default_modules()`; lifespan executa `session_manager.run()` uma vez se `app.state.mcp_session_manager` existir.
+
+**Configuração:** `VTT_MCP_TOKEN` (obrigatório; vazio ⇒ rejeita tudo), `VTT_MCP_ISSUER_URL` (default `http://localhost:8000`), `VTT_MCP_RESOURCE_URL` (default `http://localhost:8000/mcp/`).
+
+**Fluxo:** cliente MCP (OpenCode/Claude) → `POST /mcp/` com `Authorization: Bearer <token>` → tool → `DiceService`/`InitiativeState`. `/mcp` sem barra ⇒ 307 para `/mcp/`; sem token/token errado ⇒ 401; `/mcp/` exige barra final.
+
+**Nota de fase atual:** token estático único (todo agente é GM), tools chamam serviços direto — gaps de rate-limit/broadcast WS/gm_only/autor estão no roadmap `docs/ROADMAP-AGENTES.md`.
+
+---
+
 ## Extensibilidade (fundo)
 
 ### Fase 1 (atual)
 - Registry + Module `initiative`
 - WS + dispatcher
+- Servidor MCP (spec 0002) — Streamable HTTP, Bearer estático GM, tools dice/initiative
 
 ### Fase 2
 - Pacotes de conteúdo JSON + checksum
