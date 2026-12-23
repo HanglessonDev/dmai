@@ -26,7 +26,7 @@ VTT onde agentes participam como **jogadores/GM (mesa)** e como **desenvolvedore
 | **(c) Token único = GM, sem identidade/assento/auditoria** | Não dá para distinguir agentes, não há log de quem fez o quê, não há rotação de token. |
 | **(d) Sem chat/cena/fichas/histórico/verify via MCP** | Faltam tools para ações de mesa além de rolar dados e iniciativa. |
 | **(e) MCP request/response sem eventos/turnos** | Não há `events_since`, polling ou subscriptions; agente não sabe quando é a vez dele. |
-| **(f) Sem idempotência/quotas** | Mesma chamada repetida cria records duplicados; sem limites de custo/taxa por agente. |
+| **(f) Sem idempotência/quotas** | Mesma chamada repetida cria records duplicados; sem limites de custo/taxa por agente. Idempotência entra na F1; quotas na F5. |
 | **(g) Deploy remoto sem OAuth/TLS/allowed hosts** | allowlist padrão do SDK só permite localhost; fase 2 cuida disso. |
 
 ---
@@ -39,13 +39,14 @@ VTT onde agentes participam como **jogadores/GM (mesa)** e como **desenvolvedore
 ### F1 — Identidade / Auditoria / Caminho único
 - Tokens por agente/papel/assento (`gm` | `player`), `author` derivado do token (não argumento).
 - `gm_only` validado no servidor MCP (igual ao WS/REST).
-- Rate limit + broadcast WS no caminho MCP (reutiliza `DiceService` + `Hub.broadcast`).
-- Log de auditoria (quem/quando/o quê).
+- Rate limit + broadcast WS no caminho MCP e no REST de rolagem: caminho único de verdade, com a orquestração (papel, rate limit, broadcast) numa camada compartilhada por WS/REST/MCP, não duplicada em cada adapter. Inclui broadcast de `initiative_next`.
+- Idempotência: chave por `client_id` + tool + chave do cliente; retry de `dice_roll` devolve o mesmo envelope e retry de `initiative_next` avança uma vez só.
+- Log de auditoria (quem/quando/o quê), gravando `client_id`, nunca o token/segredo.
 - Rotação de token / revogação.
 
 ### F2 — Ações de mesa
 - `initiative_add`, `initiative_remove`
-- `chat_send`, `chat_history`
+- `chat_send`, `chat_history` (conteúdo de chat já nasce marcado como entrada não confiável pro agente; defesa completa contra prompt injection segue na F5)
 - `rolls_history`, `rolls_verify`
 - Broadcast para o hub WS (humanos veem ação do agente em tempo real).
 
@@ -73,7 +74,7 @@ VTT onde agentes participam como **jogadores/GM (mesa)** e como **desenvolvedore
 
 | Fase | Critérios verificáveis |
 |------|------------------------|
-| **F1** | - Testes: token `player` recebe 403 em `dice_roll` com `visibility="gm_only"`; token `gm` passa.<br>- Broadcast WS observado: `dice.result` chega a conexões WS humanas quando agente rola via MCP.<br>- Rate limit do módulo `dice` aplicado também a chamadas MCP (teste de estouro).<br>- `author` no envelope = `client_id` do token (não argumento).<br>- Log de auditoria gravado (arquivo/DB) com token, tool, args, resultado. |
+| **F1** | - Testes: token `player` recebe 403 em `dice_roll` com `visibility="gm_only"`; token `gm` passa.<br>- Broadcast WS observado: `dice.result` chega a conexões WS humanas quando agente rola via MCP.<br>- Rate limit do módulo `dice` aplicado também a chamadas MCP (teste de estouro).<br>- `author` no envelope = `client_id` do token (não argumento).<br>- Log de auditoria gravado (arquivo/DB) com `client_id`, tool, args, resultado (nunca o token).<br>- Retry idempotente de `dice_roll`/`initiative_next` não duplica record nem turno. |
 | **F2** | - `initiative_add/remove` persistem e broadcast `initiative.updated`.<br>- `chat_send` grava e broadcast `chat` (humano vê mensagem do agente).<br>- `rolls_history`/`rolls_verify` devolvem mesmo envelope da REST.<br>- Testes de integração cobrindo fluxo agente→WS→humano. |
 | **F3** | - Resources `vtt://scene` e `vtt://character/{id}` listados e legíveis via MCP.<br>- Ficha expõe HP/condições/inventário; fog-of-war filtra por papel do token.<br>- Prompt `describe_turn` invocável e retorna texto. |
 | **F4** | - `events_since(cursor)` devolve eventos novos (turnos, rolls, chat, initiative).<br>- Protocolo de turno: `current_actor`, `legal_actions`, `timer` expostos via tool/resource.<br>- Seats: agente GM e agente jogador coexistem com humanos; troca de turno respeita seats. |

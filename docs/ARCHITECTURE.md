@@ -16,7 +16,7 @@ Cada módulo expõe um `Module` declarativo:
 
 ```python
 # backend/app/modules/<nome>/__init__.py
-from backend.core.registry import Module
+from app.core.registry import Module
 
 module = Module(
     name="nome",
@@ -43,15 +43,14 @@ module = Module(
 
 ```
 backend/app/modules/initiative/
-├── __init__.py          # Module + register()
-└── types.py             # Pydantic models (Entry, EntryCreate)
+└── __init__.py          # Module + register() + Entry/EntryCreate/InitiativeState
 ```
 
 **Rotas:**
-- `GET  /api/modules/initiative/entries` - lista
-- `POST /api/modules/initiative/entries` - cria
-- `DELETE /api/modules/initiative/entries/{id}` - remove
-- `POST /api/modules/initiative/next` - próximo turno
+- `GET  /api/modules/initiative/entries` - lista (público pra mesa)
+- `POST /api/modules/initiative/entries` - cria (GM-only)
+- `DELETE /api/modules/initiative/entries/{id}` - remove (GM-only)
+- `POST /api/modules/initiative/next` - próximo turno (GM-only)
 
 **Estado:** `app.state.initiative: InitiativeState` (em memória)
 
@@ -171,7 +170,10 @@ Variáveis `VTT_*` via `.env`:
 
 ```python
 class Settings(BaseSettings):
-    enabled_modules: tuple[str, ...] = ("initiative", "dice")  # módulos ativos
+    enabled_modules: tuple[str, ...] = ("initiative", "dice", "mcp")  # módulos ativos
+    mcp_token: str = ""                                    # Bearer MCP; vazio rejeita tudo
+    mcp_issuer_url: str = "http://localhost:8000"          # metadata OAuth MCP
+    mcp_resource_url: str = "http://localhost:8000/mcp/"   # metadata OAuth MCP
     dice_max_dice: int = 100                               # guarda do dice
     dice_rate_limit: str = "10/10s"                        # token bucket por conexão
     dice_3d: Literal["off", "on", "auto"] = "auto"         # exposto em /api/config
@@ -224,7 +226,7 @@ backend/app/modules/mcp/
 **Arquivos e responsabilidades:**
 - `auth.py`: `StaticTokenVerifier` compara o Bearer token em tempo constante (`hmac.compare_digest`); se `VTT_MCP_TOKEN` vazio, rejeita qualquer token; token válido devolve `AccessToken(token=..., client_id="mcp-agent", scopes=["gm"])`.
 - `tools.py`: `VttTools(dice, initiative)` expõe três tools assíncronas:
-  - `dice_roll(formula, author="MCP", visibility="public", seed=None) -> RollEnvelope` — delega a `DiceService.roll`; `DiceError` vira `ToolError(f"{code}: {message}")`.
+  - `dice_roll(formula, author="MCP", visibility="public"|"gm_only") -> RollEnvelope` — delega a `DiceService.roll`; `DiceError` vira `ToolError(f"{code}: {message}")`.
   - `initiative_list() -> {"turn": int, "entries": [...]}` — serializa `InitiativeState.list()` (ordenado por `value` desc).
   - `initiative_next() -> {"turn": int | None}` — delega a `InitiativeState.next_turn()`.
 - `server.py`: `build_server(token, tools)` cria `MCPServer(name="caverna-vtt", token_verifier=StaticTokenVerifier(token), auth=AuthSettings(issuer_url=..., resource_server_url=..., required_scopes=["gm"], validate_token_resource=False))` e registra as três tools via `add_tool`.

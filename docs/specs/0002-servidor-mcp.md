@@ -1,6 +1,7 @@
 # Spec 0002 — Servidor MCP para agentes
 
-**Status:** Proposto
+**Status:** Implementado (com errata abaixo)
+**Errata pós-implementação:** `dice_roll` não expõe `seed`. A spec 0001 reserva seed pra testes/replay e proíbe seed escolhido pelo cliente; copiar a assinatura interna do `DiceService.roll` pra tool foi erro de planejamento desta spec. `visibility` é `Literal["public", "gm_only"]` no schema. As sessões históricas abaixo que mencionam `seed` ficam como registro, não como contrato vigente.
 **Autor:** sessão de planejamento
 **Data:** 2026-12-22
 **Substitui:** nada
@@ -120,7 +121,7 @@ O executor não reabre estas decisões.
   - `formula: str` obrigatório; não vazio; sintaxe/limites validados por `DiceService.roll` (`backend/app/modules/dice/service.py:49-102`).
   - `author: str = "MCP"`; se vazio após trim vira `"Jogador"` pela regra `sanitize_author` existente.
   - `visibility: "public" | "gm_only" = "public"`.
-  - `seed: str | None = None`.
+  - ~~`seed: str | None = None`~~ removido na errata: seed nunca vem do cliente MCP.
 - Exemplo de chamada: `{"formula": "4d6kh3+1", "author": "Agente", "visibility": "public"}`.
 - Saída: `RollEnvelope` como `structured_content` (e JSON em `content`) com os campos de `backend/app/modules/dice/models.py:47-61`: `id`, `created_at`, `author`, `visibility`, `formula`, `counters`, `outcomes`, `summary`, `dice`, `seed`, `generator`, `library_version`, `packs`, `record`.
 - Invariante: resultado decidido e persistido pelo servidor no store do módulo `dice`; mesma validação e histórico da rota REST.
