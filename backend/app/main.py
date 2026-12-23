@@ -15,8 +15,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
+from app.core.audit import make_audit_log
 from app.core.auth import AUTH_COOKIE, ROLE_GM, ROLE_PLAYER, AuthService, register_auth_routes
 from app.core.events import EventDispatcher
+from app.core.idempotency import make_idempotency_store
 from app.core.registry import Registry, build_registry
 from app.modules import dice, initiative, mcp
 from app.ws import Hub
@@ -90,6 +92,8 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
     app.state.settings = settings
     app.state.hub = Hub(max_connections=settings.max_connections)
     app.state.auth = AuthService(settings.database_url)
+    app.state.audit_log = make_audit_log(settings.database_url)
+    app.state.idempotency = make_idempotency_store(settings.database_url)
     app.state.dispatcher = dispatcher = EventDispatcher()
     register_builtin_events(dispatcher)
     register_auth_routes(app, app.state.auth)

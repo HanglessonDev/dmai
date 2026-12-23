@@ -1,5 +1,8 @@
 from fastapi.testclient import TestClient
 
+from app.core.audit import SqliteAuditLog
+from app.core.idempotency import SqliteIdempotencyStore
+
 
 def test_health_reports_enabled_modules(make_dice_app):
     client = TestClient(make_dice_app())
@@ -77,3 +80,25 @@ def test_enabling_mcp_alone_pulls_its_dependencies(make_dice_app):
     modules = client.get("/api/health").json()["modules"]
     assert modules == ["dice", "initiative", "mcp"]
 
+
+def test_create_app_registers_core_audit_and_idempotency(make_dice_app):
+    app = make_dice_app()
+    assert isinstance(app.state.audit_log, SqliteAuditLog)
+    assert isinstance(app.state.idempotency, SqliteIdempotencyStore)
+    assert app.state.audit_log.recent() == []
+    assert app.state.idempotency.lookup(
+        client_id="gm-agent",
+        action="dice_roll",
+        key="chave-1",
+        args={"formula": "1d20"},
+    ) is None
+
+
+def test_health_unchanged_after_core_wiring(make_dice_app):
+    client = TestClient(make_dice_app())
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert isinstance(payload["modules"], list)
+    assert isinstance(payload["connections"], int)
