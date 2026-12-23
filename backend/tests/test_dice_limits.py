@@ -41,3 +41,10 @@ def test_rate_limiter_token_bucket():
     assert limiter.allow(1, now=0.2) is False
     assert limiter.allow(2, now=0.2) is True  # chave diferente, bucket próprio
     assert limiter.allow(1, now=5.1) is True  # 5 s → refill de 1 token (0,2/s)
+
+
+def test_rate_limiter_accepts_string_keys_with_isolated_buckets():
+    limiter = RateLimiter(capacity=1, window_seconds=60)
+    assert limiter.allow("mcp:gm-agent", now=1000.0)
+    assert not limiter.allow("mcp:gm-agent", now=1000.0)
+    assert limiter.allow("mcp:alaric-agent", now=1000.0)

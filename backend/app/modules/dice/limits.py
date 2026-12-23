@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Hashable
 
 from .models import DiceError, DiceErrorCode
 
@@ -71,9 +72,9 @@ class RateLimiter:
         self.window_seconds = window_seconds
         self._refill_per_second = capacity / window_seconds
         self._max_entries = max_entries
-        self._buckets: dict[int, tuple[float, float]] = {}  # chave -> (tokens, atualizado_em)
+        self._buckets: dict[Hashable, tuple[float, float]] = {}  # chave -> (tokens, atualizado_em)
 
-    def allow(self, key: int, now: float | None = None) -> bool:
+    def allow(self, key: Hashable, now: float | None = None) -> bool:
         now = time.monotonic() if now is None else now
         if len(self._buckets) > self._max_entries:
             self._prune(now)
