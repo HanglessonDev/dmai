@@ -90,6 +90,9 @@ motivo esperado.
   direto na `main`.**
 - **Commits, branches e push só com pedido explícito do usuário.** Builders nunca
   commitam, criam branch nem fazem push; o orquestrador é o dono do git.
+  Exceção combinada: atualizações triviais do próprio trabalho já concluído (ex.:
+  entrada de CHANGELOG, índice de doc) podem ser commitadas direto, sem nova pergunta;
+  branch, push e merge continuam exigindo pedido explícito.
 - Commit escopado: rodar `git status --short` antes e adicionar só arquivos do
   trabalho atual. Nunca incluir alterações alheias nem aplicar/limpar stash sem
   autorização.

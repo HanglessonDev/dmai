@@ -8,6 +8,43 @@ Formato: entrada = SHA curto → data → resumo conciso → arquivos + links.
 
 ---
 
+### `ffc39e1` — AGENTS.md para orquestradores
+
+**docs/**
+- `AGENTS.md` (novo) — guia do repositório para agentes: mapa/arquitetura, fluxo de
+  delegação e validação (dispatch + contrato de resposta), git/CHANGELOG, comandos de
+  verificação, gotchas de testes/MCP e conexão de cliente OpenCode.
+
+---
+
+### `2531ab0` — Docs: módulo MCP, desenvolvimento e roadmap de agentes
+
+**docs/**
+- `ARCHITECTURE.md` — subseção do módulo `mcp` (arquivos, auth, tools, wiring/lifespan,
+  config, fluxo HTTP e nota de fase).
+- `DEVELOPMENT.md` — seção "Servidor MCP (agentes)": ativar, rodar, conectar
+  OpenCode/curl, testes e segurança.
+- `ROADMAP-AGENTES.md` (novo) — visão, estado atual, lacunas conhecidas, fases F1–F5
+  (spec 0003+), critérios de pronto e riscos/princípios.
+- `index.md` e `mkdocs.yml` — roadmap listado e indexado na seção "Roadmap" do `ask-ai`.
+
+---
+
+### `9dc9474` — Feat: URLs OAuth do servidor MCP configuráveis
+
+**backend/**
+- `app/config.py` — `mcp_issuer_url` (`VTT_MCP_ISSUER_URL`) e `mcp_resource_url`
+  (`VTT_MCP_RESOURCE_URL`).
+- `app/modules/mcp/server.py` / `__init__.py` — `build_server(..., *, issuer_url,
+  resource_url)` com defaults atuais; `register` repassa das settings.
+- `tests/test_config.py` — 4 testes de defaults/override por env; suíte: 83 testes backend.
+- `.env.example` (novo) — todas as variáveis `VTT_*` comentadas.
+
+**docs/**
+- `README.md` — tabela de configuração com as duas novas variáveis.
+
+---
+
 ### `f42c3c9` — MkDocs: spec 0002 indexada no plugin ask-ai
 
 **docs/**
