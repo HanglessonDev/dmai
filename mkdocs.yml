@@ -24,6 +24,7 @@ plugins:
           - ARCHITECTURE.md
         "Especificações":
           - docs/specs/0001-modulo-dice.md
+          - docs/specs/0002-servidor-mcp.md
         "ADR":
           - docs/adr/0001-arquitetura-modular.md
           - docs/adr/0002-deploy-e-frontend.md
