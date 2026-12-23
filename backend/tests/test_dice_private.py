@@ -80,8 +80,8 @@ def test_player_cannot_roll_gm_only_through_ws_or_rest(make_dice_app):
         "/api/modules/dice/roll",
         json={"expr": "1d20", "visibility": "gm_only", "author": "Mestre"},
     )
-    assert rest.status_code == 400
-    assert rest.json()["detail"]["code"] == "invalid_visibility"
+    assert rest.status_code == 403
+    assert rest.json()["detail"]["code"] == "forbidden"
 
     with player.websocket_connect("/ws") as ws:
         assert ws.receive_json()["type"] == "welcome"
@@ -95,7 +95,7 @@ def test_player_cannot_roll_gm_only_through_ws_or_rest(make_dice_app):
         )
         error = ws.receive_json()
         assert error["type"] == "dice.error"
-        assert error["code"] == "invalid_visibility"
+        assert error["code"] == "forbidden"
         assert error["request_id"] == "fake-gm"
 
     assert player.get("/api/modules/dice/rolls").json() == []

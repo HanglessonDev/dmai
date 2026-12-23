@@ -112,8 +112,8 @@ def test_rest_validation_errors_and_not_found(tmp_path):
     gm_only = client.post(
         "/api/modules/dice/roll", json={"expr": "1d6", "visibility": "gm_only"}
     )
-    assert gm_only.status_code == 400
-    assert gm_only.json()["detail"]["code"] == "invalid_visibility"
+    assert gm_only.status_code == 403
+    assert gm_only.json()["detail"]["code"] == "forbidden"
 
     assert client.get("/api/modules/dice/rolls/999").status_code == 404
     assert client.get("/api/modules/dice/rolls/999/verify").status_code == 404

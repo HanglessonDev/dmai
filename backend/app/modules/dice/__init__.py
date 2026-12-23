@@ -11,12 +11,14 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 
-from app.core.auth import ROLE_GM, request_is_gm
+from app.core.actors import ActionError, rest_actor, ws_actor
+from app.core.auth import request_is_gm
 from app.core.registry import Module
 
 from .engine import Engine
+from .gateway import DiceGateway
 from .limits import RateLimiter, parse_rate_limit
-from .models import DiceError, DiceErrorCode, RollEnvelope, RollRequest, VerifyResponse
+from .models import DiceError, RollEnvelope, RollRequest, VerifyResponse
 from .service import DiceService
 from .store import make_store
 
@@ -37,19 +39,29 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
     limiter = RateLimiter(capacity, window)
     dispatcher = app.state.dispatcher
 
+    # Cria o gateway e expõe para outros módulos (ex.: MCP em S13+)
+    gateway = DiceGateway(
+        service,
+        limiter=limiter,
+        hub=app.state.hub,
+        audit_log=app.state.audit_log,
+        idempotency=app.state.idempotency,
+    )
+    app.state.dice_gateway = gateway
+
     @app.post(f"{PREFIX}/roll", tags=["dice"])
     async def roll(payload: RollRequest, request: Request) -> RollEnvelope:
         try:
-            if payload.visibility == "gm_only" and not request_is_gm(request):
-                raise DiceError(
-                    DiceErrorCode.INVALID_VISIBILITY,
-                    "somente o mestre pode fazer rolagens privadas",
-                )
-            return await service.roll(
-                payload.expr,
-                author=payload.author,
+            role = "gm" if request_is_gm(request) else "player"
+            host = request.client.host if request.client else None
+            actor = rest_actor(role, payload.author, host)
+            return await gateway.roll(
+                actor,
+                formula=payload.expr,
                 visibility=payload.visibility,
             )
+        except ActionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.to_payload()) from exc
         except DiceError as exc:
             raise HTTPException(status_code=400, detail=exc.to_payload()) from exc
 
@@ -89,37 +101,21 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
         app: FastAPI,
     ) -> None:
         request_id = payload.get("request_id")
-        if not limiter.allow(id(websocket)):
-            await app.state.hub.send(
-                websocket,
-                {
-                    "type": "dice.error",
-                    "request_id": request_id,
-                    "code": DiceErrorCode.RATE_LIMITED.value,
-                    "message": f"limite de rolagens atingido ({capacity} a cada {window:g}s)",
-                    "position": None,
-                },
-            )
-            return
-        visibility = str(payload.get("visibility") or "public")
-        if visibility == "gm_only" and app.state.hub.role_of(websocket) != ROLE_GM:
-            await app.state.hub.send(
-                websocket,
-                {
-                    "type": "dice.error",
-                    "request_id": request_id,
-                    "code": DiceErrorCode.INVALID_VISIBILITY.value,
-                    "message": "somente o mestre pode fazer rolagens privadas",
-                    "position": None,
-                },
-            )
-            return
+        role = app.state.hub.role_of(websocket) or "player"
+        actor = ws_actor(role, payload.get("author"), str(id(websocket)))
         try:
-            envelope = await service.roll(
-                str(payload.get("expr") or ""),
-                author=payload.get("author"),
-                visibility=visibility,
+            await gateway.roll(
+                actor,
+                formula=str(payload.get("expr") or ""),
+                visibility=str(payload.get("visibility") or "public"),
+                request_id=request_id,
             )
+        except ActionError as exc:
+            await app.state.hub.send(
+                websocket,
+                {"type": "dice.error", "request_id": request_id, **exc.to_payload()},
+            )
+            return
         except DiceError as exc:
             await app.state.hub.send(
                 websocket,
@@ -133,22 +129,12 @@ def register(app: FastAPI) -> None:  # noqa: ANN001 - contrato do registry: regi
                 {
                     "type": "dice.error",
                     "request_id": request_id,
-                    "code": DiceErrorCode.INTERNAL.value,
+                    "code": "internal",
                     "message": "erro interno ao rolar",
                     "position": None,
                 },
             )
             return
-        await app.state.hub.broadcast(
-            {
-                "type": "dice.result",
-                "request_id": request_id,
-                "author": envelope.author,
-                "visibility": envelope.visibility,
-                "roll": envelope.model_dump(mode="json"),
-            },
-            roles={ROLE_GM} if envelope.visibility == "gm_only" else None,
-        )
 
     dispatcher.on("dice.roll", on_dice_roll)
 
@@ -164,4 +150,4 @@ module = Module(
 
 # API pública do módulo para outros módulos (ex.: MCP). Importar daqui,
 # nunca de submódulos internos como .models/.service.
-__all__ = ["DiceError", "DiceService", "RollEnvelope", "module"]
+__all__ = ["DiceError", "DiceGateway", "DiceService", "RollEnvelope", "module"]

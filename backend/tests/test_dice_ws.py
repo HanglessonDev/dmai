@@ -107,7 +107,7 @@ def test_ws_rejects_gm_only_visibility(make_dice_app):
         )
         error = ws.receive_json()
         assert error["type"] == "dice.error"
-        assert error["code"] == "invalid_visibility"
+        assert error["code"] == "forbidden"
         assert error["request_id"] == "c-gm"
 
 
@@ -125,4 +125,91 @@ def test_ws_too_many_dice_and_expression_too_long(make_dice_app):
         error = ws.receive_json()
         assert error["code"] == "expression_too_long"
         assert error["request_id"] == "c-long"
+
+
+def test_rest_public_roll_broadcasts_to_ws(make_dice_app):
+    """REST público faz broadcast: WS humano recebe dice.result com mesmo roll.id."""
+    client = TestClient(make_dice_app())
+    ws_ctx, ws = _connect(client)
+    try:
+        # POST público
+        resp = client.post(
+            "/api/modules/dice/roll",
+            json={"expr": "1d20", "author": "Ana", "visibility": "public"},
+        )
+        assert resp.status_code == 200
+        envelope = resp.json()
+        roll_id = envelope["id"]
+
+        # WS recebe broadcast
+        broadcast = ws.receive_json()
+        assert broadcast["type"] == "dice.result"
+        assert broadcast["roll"]["id"] == roll_id
+        assert broadcast["visibility"] == "public"
+    finally:
+        ws_ctx.__exit__(None, None, None)
+
+
+def test_rest_gm_only_as_player_returns_403(make_dice_app):
+    """REST gm_only como player retorna 403 com code forbidden."""
+    client = TestClient(make_dice_app())
+    resp = client.post(
+        "/api/modules/dice/roll",
+        json={"expr": "1d20", "author": "Ana", "visibility": "gm_only"},
+    )
+    assert resp.status_code == 403
+    detail = resp.json()
+    assert detail["detail"]["code"] == "forbidden"
+
+
+def test_rest_rate_limit_returns_429(make_dice_app):
+    """REST estoura rate limit com 429 e code rate_limited."""
+    # dice_rate_limit="2/10s" permite 2 requisições
+    client = TestClient(make_dice_app(dice_rate_limit="2/10s"))
+
+    # Primeira rolagem - ok
+    resp1 = client.post(
+        "/api/modules/dice/roll",
+        json={"expr": "1d6", "author": "Ana", "visibility": "public"},
+    )
+    assert resp1.status_code == 200
+
+    # Segunda rolagem - ok
+    resp2 = client.post(
+        "/api/modules/dice/roll",
+        json={"expr": "1d6", "author": "Ana", "visibility": "public"},
+    )
+    assert resp2.status_code == 200
+
+    # Terceira rolagem - rate limited
+    resp3 = client.post(
+        "/api/modules/dice/roll",
+        json={"expr": "1d6", "author": "Ana", "visibility": "public"},
+    )
+    assert resp3.status_code == 429
+    detail = resp3.json()
+    assert detail["detail"]["code"] == "rate_limited"
+
+
+def test_ws_preserves_dice_error_on_forbidden(make_dice_app):
+    """WS preserva dice.error: player tenta gm_only e recebe error com code forbidden."""
+    client = TestClient(make_dice_app())
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "welcome"
+
+        ws.send_json(
+            {
+                "type": "dice.roll",
+                "request_id": "c-gm-err",
+                "expr": "1d20",
+                "visibility": "gm_only",
+            }
+        )
+        error = ws.receive_json()
+        assert error["type"] == "dice.error"
+        assert error["code"] == "forbidden"
+        assert error["request_id"] == "c-gm-err"
+
+        # Não recebe dice.result dessa tentativa
+        # (próxima mensagem seria de outra ação, não esta)
 
