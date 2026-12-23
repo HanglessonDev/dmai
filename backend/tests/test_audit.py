@@ -1,6 +1,8 @@
 """Testes de auditoria persistente em core (spec 0003, S05)."""
 
+import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -151,3 +153,35 @@ def test_make_audit_log_sqlite_retorna_sqlite_e_nao_sqlite_retorna_memory(tmp_pa
         make_audit_log(f"sqlite:///{(tmp_path / 'audit.db').as_posix()}"),
         SqliteAuditLog,
     )
+
+
+def test_memory_audit_log_concurrent_starts_have_unique_ids():
+    log = MemoryAuditLog()
+
+    def start_one(_i):
+        return log.start(_actor(), action="dice_roll")
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        ids = list(executor.map(start_one, range(40)))
+    assert len(set(ids)) == 40
+    assert len(log.recent(50)) == 40
+
+
+def test_audit_args_sanitize_token_inside_list():
+    log = MemoryAuditLog()
+    log.start(
+        _actor(),
+        action="dice_roll",
+        args={"items": [{"token": "segredo-lista", "formula": "1d20"}]},
+    )
+    entry = log.recent(1)[0]
+    assert "segredo-lista" not in entry.args_json
+    assert "1d20" in entry.args_json
+
+
+def test_audit_idempotency_key_hash_uses_stripped_key():
+    log = MemoryAuditLog()
+    log.start(_actor(), action="dice_roll", idempotency_key=" chave-1 ")
+    entry = log.recent(1)[0]
+    esperado = hashlib.sha256("chave-1".encode("utf-8")).hexdigest()
+    assert entry.idempotency_key_hash == esperado

@@ -9,6 +9,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,10 @@ MAX_LIST_ITEMS = 20
 
 
 def _sanitize_value(value: object) -> object:
+    if isinstance(value, Mapping):
+        return _sanitize_mapping(value)
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_value(item) for item in list(value)[:MAX_LIST_ITEMS]]
     if value is None or isinstance(value, (bool, int, float, str)):
         if isinstance(value, str):
             return value[:MAX_STRING_LEN]
@@ -42,15 +47,9 @@ def _sanitize_value(value: object) -> object:
 def _sanitize_mapping(mapping: Mapping[str, object]) -> dict[str, object]:
     sanitized: dict[str, object] = {}
     for key, value in mapping.items():
-        if key.lower() in SENSITIVE_KEYS:
+        if str(key).strip().lower() in SENSITIVE_KEYS:
             continue
-        if isinstance(value, Mapping):
-            sanitized[key] = _sanitize_mapping(dict(value))
-        elif isinstance(value, list):
-            items = list(value)[:MAX_LIST_ITEMS]
-            sanitized[key] = [_sanitize_value(item) for item in items]
-        else:
-            sanitized[key] = _sanitize_value(value)
+        sanitized[str(key)] = _sanitize_value(value)
     return sanitized
 
 
@@ -62,7 +61,7 @@ def _args_json(args: Mapping[str, object] | None) -> str:
 def _hash_key(idempotency_key: str | None) -> str | None:
     if not idempotency_key or not idempotency_key.strip():
         return None
-    return hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+    return hashlib.sha256(idempotency_key.strip().encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -120,12 +119,13 @@ class MemoryAuditLog:
         args: Mapping[str, object] | None = None,
         idempotency_key: str | None = None,
     ) -> int:
-        return self._start_locked(
-            actor,
-            action=action,
-            args=args,
-            idempotency_key=idempotency_key,
-        )
+        with self._lock:
+            return self._start_locked(
+                actor,
+                action=action,
+                args=args,
+                idempotency_key=idempotency_key,
+            )
 
     def _start_locked(
         self,
@@ -165,9 +165,10 @@ class MemoryAuditLog:
         result_ref: str | None = None,
         error_code: str | None = None,
     ) -> None:
-        self._finish_locked(
-            entry_id, status=status, result_ref=result_ref, error_code=error_code
-        )
+        with self._lock:
+            self._finish_locked(
+                entry_id, status=status, result_ref=result_ref, error_code=error_code
+            )
 
     def _finish_locked(
         self,
@@ -198,7 +199,8 @@ class MemoryAuditLog:
         )
 
     def recent(self, limit: int = 50) -> list[AuditEntry]:
-        return self._recent_locked(limit)
+        with self._lock:
+            return self._recent_locked(limit)
 
     def _recent_locked(self, limit: int = 50) -> list[AuditEntry]:
         limit = max(1, min(limit, 200))
@@ -219,7 +221,7 @@ class SqliteAuditLog:
         return conn
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS core_audit_log (
@@ -284,7 +286,7 @@ class SqliteAuditLog:
             error_code=None,
             idempotency_key_hash=_hash_key(idempotency_key),
         )
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             cur = conn.execute(
                 """
                 INSERT INTO core_audit_log
@@ -333,7 +335,7 @@ class SqliteAuditLog:
     ) -> None:
         if status not in ("ok", "error", "replayed"):
             raise ValueError("status deve ser ok, error ou replayed")
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             row = conn.execute(
                 "SELECT id FROM core_audit_log WHERE id = ?", (entry_id,)
             ).fetchone()
@@ -354,7 +356,7 @@ class SqliteAuditLog:
 
     def _recent_locked(self, limit: int = 50) -> list[AuditEntry]:
         limit = max(1, min(limit, 200))
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             rows = conn.execute(
                 """
                 SELECT id, created_at, client_id, seat_id, role, transport,

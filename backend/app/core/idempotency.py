@@ -10,6 +10,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -210,7 +211,7 @@ class SqliteIdempotencyStore:
         return conn
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS core_idempotency (
@@ -245,10 +246,9 @@ class SqliteIdempotencyStore:
 
         key_hash = hash_idempotency_key(normalized_key)
         request_hash = hash_request(args)
-        composite_key = (client_id, action, key_hash)
 
         with self._lock:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn, conn:
                 row = conn.execute(
                     """
                     SELECT request_hash, response_json, expires_at
@@ -264,7 +264,7 @@ class SqliteIdempotencyStore:
             now = self._now()
             expires_at = datetime.fromisoformat(row["expires_at"])
             if expires_at <= now:
-                with self._connect() as conn:
+                with closing(self._connect()) as conn, conn:
                     conn.execute(
                         """
                         DELETE FROM core_idempotency
@@ -309,7 +309,7 @@ class SqliteIdempotencyStore:
         expires_at = (now + IDEMPOTENCY_TTL).isoformat()
 
         with self._lock:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn, conn:
                 existing = conn.execute(
                     """
                     SELECT request_hash, expires_at
