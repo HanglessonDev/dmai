@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from app.core.auth import request_is_gm
+from app.core.actors import ActionError, rest_actor
 from app.core.registry import Module
 from .gateway import InitiativeGateway
 
@@ -124,9 +125,17 @@ def register(app) -> None:  # noqa: ANN001 — contrato do registry: register(ap
         return {"removed": True}
 
     @app.post(f"{PREFIX}/next", tags=["initiative"])
-    def next_turn(request: Request) -> dict[str, int | None]:
-        require_gm(request)
-        return {"turn": state.next_turn()}
+    async def next_turn(request: Request) -> dict[str, int | None]:
+        role = "gm" if request_is_gm(request) else "player"
+        host = request.client.host if request.client else None
+        actor = rest_actor(role, None, host)
+        try:
+            return await app.state.initiative_gateway.next_turn(actor)
+        except ActionError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=exc.to_payload(),
+            ) from exc
 
 
 module = Module(

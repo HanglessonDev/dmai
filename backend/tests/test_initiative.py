@@ -296,3 +296,63 @@ def test_gateway_concurrency_same_key_advances_once():
     statuses = [e.status for e in recent]
     assert "ok" in statuses
     assert "replayed" in statuses
+
+
+# --- REST via gateway tests ---
+
+
+def _connect(client):
+    ws = client.websocket_connect("/ws")
+    connection = ws.__enter__()
+    assert connection.receive_json()["type"] == "welcome"
+    return ws, connection
+
+
+def test_rest_gm_advances_and_broadcasts(make_dice_app):
+    client = TestClient(make_dice_app())
+    # Adiciona duas entradas como GM
+    client.post("/api/auth/gm/setup", json={"password": "segredo"})
+    client.post("/api/modules/initiative/entries", json={"name": "A", "value": 10})
+    client.post("/api/modules/initiative/entries", json={"name": "B", "value": 5})
+
+    ws_ctx, ws = _connect(client)
+    try:
+        resp = client.post("/api/modules/initiative/next")
+        assert resp.status_code == 200
+        assert resp.json() == {"turn": 1}
+
+        broadcast = ws.receive_json()
+        assert broadcast["type"] == "initiative.updated"
+        assert broadcast["turn"] == 1
+        assert [entry["name"] for entry in broadcast["entries"]] == ["A", "B"]
+    finally:
+        ws_ctx.__exit__(None, None, None)
+
+
+def test_rest_player_forbidden_no_advance(make_dice_app):
+    client = TestClient(make_dice_app())
+    # Adiciona duas entradas como GM
+    client.post("/api/auth/gm/setup", json={"password": "segredo"})
+    client.post("/api/modules/initiative/entries", json={"name": "A", "value": 10})
+    client.post("/api/modules/initiative/entries", json={"name": "B", "value": 5})
+
+    # Player tenta avançar sem auth GM - novo client sem cookies
+    player_client = TestClient(make_dice_app())
+    resp = player_client.post("/api/modules/initiative/next")
+    assert resp.status_code == 403
+    detail = resp.json()
+    assert detail["detail"]["code"] == "forbidden"
+
+    # GM avança e deve ser turno 1 (player não avançou)
+    resp = client.post("/api/modules/initiative/next")
+    assert resp.status_code == 200
+    assert resp.json() == {"turn": 1}
+
+
+def test_rest_gm_empty_state(make_dice_app):
+    client = TestClient(make_dice_app())
+    client.post("/api/auth/gm/setup", json={"password": "segredo"})
+
+    resp = client.post("/api/modules/initiative/next")
+    assert resp.status_code == 200
+    assert resp.json() == {"turn": None}
