@@ -66,23 +66,7 @@ class RegistryTokenVerifier(TokenVerifier):
 
 
 class StaticTokenVerifier(RegistryTokenVerifier):
-    """Shim temporário até a S04: mantém required_scopes=['gm'] no server.py.
-
-    Sai na S04 quando required_scopes for alterado.
-    """
+    """Verificador legado com token único (fase 1)."""
 
     def __init__(self, token: str) -> None:
         super().__init__((), legacy_token=token)
-
-    async def verify_token(self, token: str) -> AccessToken | None:
-        result = await super().verify_token(token)
-        if result is not None:
-            # Acrescenta scope "gm" temporário para compatibilidade com
-            # required_scopes=["gm"] no server.py (S04 remove).
-            return AccessToken(
-                token=result.token,
-                client_id=result.client_id,
-                scopes=result.scopes + ["gm"],
-                claims=result.claims,
-            )
-        return None

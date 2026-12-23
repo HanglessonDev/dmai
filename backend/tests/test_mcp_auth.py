@@ -171,14 +171,14 @@ def test_clients_and_legacy_together_raise_value_error():
     asyncio.run(scenario())
 
 
-def test_static_token_verifier_still_works_and_includes_gm_scope():
+def test_static_token_verifier_legacy_returns_correct_scopes():
     async def scenario():
         verifier = StaticTokenVerifier("segredo-legado")
         result = await verifier.verify_token("segredo-legado")
         assert result is not None
         assert result.client_id == "mcp-agent"
-        assert "gm" in result.scopes
-        assert result.scopes == ["vtt:access", "role:gm", "seat:gm", "gm"]
+        assert "gm" not in result.scopes
+        assert result.scopes == ["vtt:access", "role:gm", "seat:gm"]
         assert result.claims == {"role": "gm", "seat_id": "gm"}
 
     asyncio.run(scenario())

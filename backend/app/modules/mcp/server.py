@@ -28,7 +28,7 @@ def build_server(
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(issuer_url),
             resource_server_url=AnyHttpUrl(resource_url),
-            required_scopes=["gm"],
+            required_scopes=["vtt:access"],
             validate_token_resource=False,
         ),
     )
