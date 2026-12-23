@@ -19,6 +19,7 @@ import hmac
 import secrets
 import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -134,9 +135,14 @@ def _verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _make_token(secret: str) -> str:
-    signature = hmac.new(secret.encode("ascii"), b"vtt-gm-session", hashlib.sha256)
-    return base64.urlsafe_b64encode(signature.digest()).decode("ascii")
+def _make_token(secret: str, *, issued_at: int | None = None) -> str:
+    issued = int(time.time()) if issued_at is None else issued_at
+    nonce = secrets.token_urlsafe(16)
+    payload = f"v1.{issued}.{nonce}"
+    signature = hmac.new(
+        secret.encode("ascii"), payload.encode("ascii"), hashlib.sha256
+    ).hexdigest()
+    return f"{payload}.{signature}"
 
 
 def is_local_request(request: Request) -> bool:
@@ -208,8 +214,28 @@ class AuthService:
         secret = self._store.get("token_secret")
         if secret is None:
             return False
-        expected = _make_token(secret)
-        return hmac.compare_digest(token, expected)
+        try:
+            version, issued_raw, nonce, signature = token.split(".", 3)
+            issued = int(issued_raw)
+        except (ValueError, AttributeError):
+            return False
+        if version != "v1" or not nonce:
+            return False
+        age = int(time.time()) - issued
+        if age < -300 or age > COOKIE_MAX_AGE:
+            return False
+        payload = f"v1.{issued}.{nonce}"
+        expected = hmac.new(
+            secret.encode("ascii"), payload.encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        return hmac.compare_digest(signature, expected)
+    def revoke(self, token: str | None) -> bool:
+        """Invalida sessões GM emitidas (logout de verdade, não só cookie)."""
+        if not self.is_gm_token(token):
+            return False
+        with self._lock:
+            self._store.set_many({"token_secret": secrets.token_hex(32)})
+        return True
 
     @staticmethod
     def _validate_password(password: str) -> None:
@@ -293,5 +319,8 @@ def register_auth_routes(app: FastAPI, auth: AuthService) -> None:
 
     @app.post("/api/auth/gm/logout", tags=["core"])
     def logout_gm(request: Request, response: Response) -> dict[str, object]:
+        # Revoga no servidor: cookie copiado não continua valendo depois
+        # do logout. Só revoga quem apresentou token GM válido.
+        auth.revoke(request.cookies.get(AUTH_COOKIE))
         response.delete_cookie(key=AUTH_COOKIE, path="/")
         return _session_payload(request, auth, role=ROLE_PLAYER)
