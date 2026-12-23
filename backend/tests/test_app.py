@@ -18,6 +18,12 @@ def test_public_config_exposes_dice_3d(make_dice_app):
 
 def test_initiative_module_routes_work(make_dice_app):
     client = TestClient(make_dice_app())
+    # Mutação de combate é GM-only; jogador lê, mas não altera.
+    forbidden = client.post(
+        "/api/modules/initiative/entries", json={"name": "Alaric", "value": 19}
+    )
+    assert forbidden.status_code == 403
+    assert client.post("/api/auth/gm/setup", json={"password": "segredo"}).status_code == 200
     created = client.post(
         "/api/modules/initiative/entries", json={"name": "Alaric", "value": 19}
     )
@@ -64,4 +70,10 @@ def test_spa_serves_built_frontend(tmp_path, make_dice_app):
     assert client.get("/campanha/123").text == "<html>ok</html>"  # fallback da SPA
     assert client.get("/assets/app.js").text == "console.log(1)"
     assert client.get("/api/nao-existe").status_code == 404
+
+
+def test_enabling_mcp_alone_pulls_its_dependencies(make_dice_app):
+    client = TestClient(make_dice_app(enabled_modules=("mcp",), mcp_token="test-token"))
+    modules = client.get("/api/health").json()["modules"]
+    assert modules == ["dice", "initiative", "mcp"]
 
