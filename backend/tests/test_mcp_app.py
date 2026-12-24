@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 
 from fastapi.testclient import TestClient
@@ -6,6 +7,7 @@ from mcp import Client
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.middleware.auth_context import auth_context_var
 
+from app.modules.mcp.auth import RegistryTokenVerifier
 from app.modules.mcp.server import build_server
 from app.modules.mcp.tools import VttTools
 
@@ -21,6 +23,53 @@ INITIALIZE = {
 }
 HEADERS = {"Accept": "application/json, text/event-stream"}
 
+GM_TOKEN = "gm-token-de-teste-" + "g" * 40
+PLAYER_TOKEN = "player-token-de-teste-" + "p" * 40
+
+def _mcp_client(client_id, seat_id, role, token):
+    return {
+        "client_id": client_id,
+        "seat_id": seat_id,
+        "role": role,
+        "token_sha256": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+    }
+
+def _structured_content(result):
+    structured = result.get("structuredContent")
+    if structured is not None:
+        return structured
+    return json.loads(result["content"][0]["text"])
+
+def _call_tool_http(client, token, name, arguments):
+    auth_headers = {"Authorization": f"Bearer {token}", **HEADERS}
+    init_resp = client.post("/mcp/", json=INITIALIZE, headers=auth_headers)
+    assert init_resp.status_code == 200
+    session_id = init_resp.headers.get("Mcp-Session-Id")
+    assert session_id, "initialize deve devolver header Mcp-Session-Id"
+
+    headers = {**auth_headers, "Mcp-Session-Id": session_id}
+    notif_resp = client.post(
+        "/mcp/",
+        json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+        headers=headers,
+    )
+    assert notif_resp.status_code in (200, 202)
+
+    call_resp = client.post(
+        "/mcp/",
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        headers=headers,
+    )
+    assert call_resp.status_code == 200
+    data = call_resp.json()
+    assert "result" in data, data
+    return data["result"]
+
 
 def test_mcp_endpoint_requires_bearer_token(make_dice_app):
     app = make_dice_app(mcp_token="test-token")
@@ -34,11 +83,9 @@ def test_mcp_endpoint_requires_bearer_token(make_dice_app):
         assert response.json()["result"]["serverInfo"]["name"] == "caverna-vtt"
 
 
-from app.modules.mcp.auth import StaticTokenVerifier
-...
 def test_mcp_server_lists_and_calls_tools(make_dice_app):
     app = make_dice_app(mcp_token="test-token")
-    server = build_server(StaticTokenVerifier("test-token"), VttTools(app.state.dice_gateway, app.state.initiative_gateway, app.state.initiative))
+    server = build_server(RegistryTokenVerifier((), legacy_token="test-token"), VttTools(app.state.dice_gateway, app.state.initiative_gateway, app.state.initiative))
 
     async def scenario():
         # Simula token válido
@@ -126,6 +173,7 @@ def test_mcp_full_http_flow_with_session(make_dice_app):
         if sc is None:
             sc = json.loads(call_data["result"]["content"][0]["text"])
         assert sc["formula"] == "2d6+1"
+        assert sc["author"] == "mcp-agent"
 
         # 5. tools/call initiative_list
         call_init = {
@@ -159,6 +207,7 @@ def test_mcp_disabled_module_returns_404_and_trailing_slash(make_dice_app):
         assert resp_no_slash.status_code == 307
         assert resp_no_slash.headers["location"] == "http://localhost:8000/mcp/"
 
+
 def test_mcp_remote_host_is_rejected_by_sdk_allowlist(make_dice_app):
     """Host fora de localhost recebe 421 mesmo com Bearer válido."""
     app = make_dice_app(mcp_token="test-token")
@@ -166,3 +215,48 @@ def test_mcp_remote_host_is_rejected_by_sdk_allowlist(make_dice_app):
         headers = {"Authorization": "Bearer test-token", **HEADERS}
         response = client.post("/mcp/", json=INITIALIZE, headers=headers)
         assert response.status_code == 421
+
+
+def test_mcp_registry_gm_token_calls_gm_only_tool(make_dice_app):
+    app = make_dice_app(
+        mcp_token="",
+        mcp_tokens=[_mcp_client("gm-agent", "gm", "gm", GM_TOKEN)],
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        result = _call_tool_http(
+            client,
+            GM_TOKEN,
+            "dice_roll",
+            {"formula": "1d6", "visibility": "gm_only"},
+        )
+
+    assert result["isError"] is False
+    assert _structured_content(result)["author"] == "gm-agent"
+
+
+def test_mcp_registry_player_token_is_restricted(make_dice_app):
+    app = make_dice_app(
+        mcp_token="",
+        mcp_tokens=[_mcp_client("alaric-agent", "alaric", "player", PLAYER_TOKEN)],
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        public = _call_tool_http(
+            client,
+            PLAYER_TOKEN,
+            "dice_roll",
+            {"formula": "1d6", "visibility": "public"},
+        )
+        gm_only = _call_tool_http(
+            client,
+            PLAYER_TOKEN,
+            "dice_roll",
+            {"formula": "1d6", "visibility": "gm_only"},
+        )
+        next_turn = _call_tool_http(client, PLAYER_TOKEN, "initiative_next", {})
+
+    assert public["isError"] is False
+    assert _structured_content(public)["author"] == "alaric-agent"
+    assert gm_only["isError"] is True
+    assert "forbidden" in gm_only["content"][0]["text"]
+    assert next_turn["isError"] is True
+    assert "forbidden" in next_turn["content"][0]["text"]
