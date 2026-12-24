@@ -34,9 +34,11 @@ def test_mcp_endpoint_requires_bearer_token(make_dice_app):
         assert response.json()["result"]["serverInfo"]["name"] == "caverna-vtt"
 
 
+from app.modules.mcp.auth import StaticTokenVerifier
+...
 def test_mcp_server_lists_and_calls_tools(make_dice_app):
     app = make_dice_app(mcp_token="test-token")
-    server = build_server("test-token", VttTools(app.state.dice_gateway, app.state.initiative_gateway, app.state.initiative))
+    server = build_server(StaticTokenVerifier("test-token"), VttTools(app.state.dice_gateway, app.state.initiative_gateway, app.state.initiative))
 
     async def scenario():
         # Simula token válido

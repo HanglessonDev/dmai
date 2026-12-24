@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from app.core.registry import Module
-
+from app.modules.mcp.auth import RegistryTokenVerifier
 from .server import build_server
 from .tools import VttTools
 
@@ -17,8 +17,14 @@ def register(app: FastAPI) -> None:
         app.state.initiative_gateway,
         app.state.initiative,
     )
+    
+    verifier = RegistryTokenVerifier(
+        settings.mcp_tokens,
+        legacy_token="" if settings.mcp_tokens else settings.mcp_token,
+    )
+    
     server = build_server(
-        settings.mcp_token,
+        verifier,
         tools,
         issuer_url=settings.mcp_issuer_url,
         resource_url=settings.mcp_resource_url,

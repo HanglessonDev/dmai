@@ -1,7 +1,10 @@
 from typing import Literal
 
+from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 
 from app.core.actors import mcp_actor, Actor
 from app.modules.dice import RollEnvelope
@@ -39,11 +42,13 @@ def _actor_from_access_token() -> Actor:
     return mcp_actor(client_id, seat_id, role)
 
 
-def build_server(token: str, tools: VttTools, *, issuer_url: str = "http://localhost:8000", resource_url: str = "http://localhost:8000/mcp/"):
-    from mcp.server import MCPServer
-    from mcp.server.auth.settings import AuthSettings
-    from app.modules.mcp.auth import StaticTokenVerifier
-
+def build_server(
+    verifier: TokenVerifier,
+    tools: VttTools,
+    *,
+    issuer_url: str = "http://localhost:8000",
+    resource_url: str = "http://localhost:8000/mcp/",
+) -> MCPServer:
     server = MCPServer(
         "caverna-vtt",
         "0.1.0",
@@ -53,7 +58,7 @@ def build_server(token: str, tools: VttTools, *, issuer_url: str = "http://local
             issuer_url=issuer_url,
             resource_server_url=resource_url,
         ),
-        token_verifier=StaticTokenVerifier(token),
+        token_verifier=verifier,
     )
 
     @server.tool(

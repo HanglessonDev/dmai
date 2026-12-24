@@ -4,8 +4,9 @@ from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app.core.actors import mcp_actor
-from app.modules.mcp.server import build_server
+from app.modules.mcp.auth import StaticTokenVerifier
 from app.modules.mcp.tools import VttTools
+from app.modules.mcp.server import build_server
 
 
 def _tools(app):
@@ -87,7 +88,7 @@ def test_initiative_next_without_entries_returns_none(make_dice_app, gm_actor):
 def test_dice_roll_detailed_via_in_memory_client(make_dice_app, gm_actor):
     app = make_dice_app()
     tools = _tools(app)
-    server = build_server("test-token", tools)
+    server = build_server(StaticTokenVerifier("test-token"), tools)
 
     async def scenario():
         async with Client(server, raise_exceptions=False) as client:
@@ -102,7 +103,7 @@ def test_dice_roll_detailed_via_in_memory_client(make_dice_app, gm_actor):
 def test_dice_roll_input_schema_defaults(make_dice_app, gm_actor):
     app = make_dice_app()
     tools = _tools(app)
-    server = build_server("test-token", tools)
+    server = build_server(StaticTokenVerifier("test-token"), tools)
 
     async def scenario():
         async with Client(server, raise_exceptions=False) as client:
