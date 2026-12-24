@@ -1,6 +1,6 @@
 # Spec 0003: Identidade, auditoria e caminho único dos agentes
 
-**Status:** Proposto
+**Status:** Implementada
 
 **Autor:** sessão de planejamento
 
@@ -439,3 +439,12 @@ Marcar F1 como implementada somente depois da suíte verde e do teste manual com
 - Um worker por container é premissa do lock de idempotência e do rate limiter em memória.
 - `seat_id` ainda não liga o agente a uma ficha ou token de cena. Isso é F3 e F4.
 - Chat continua fora. Quando entrar na F2, conteúdo de chat já nasce como entrada não confiável para agente.
+
+## Fechamento
+
+- **Suíte backend:** 234 testes passando.
+- **Teste manual OpenCode aprovado (2026-12-23):**
+  - GM (`agente-gm`): listou 3 tools com schema novo sem `author`/`seed`; `dice_roll` público (id 36); replay com mesma `idempotency_key` devolveu id 36; `dice_roll` `gm_only` (id 37); `initiative_next` levou turno 0 → 1 com replay devolvendo turn 1 sem avançar.
+  - Player (`agente-jogador`): `dice_roll` público (id 38) com `author="agente-jogador"`; `gm_only` retornou `forbidden`; `initiative_list` ok; `initiative_next` retornou `forbidden`.
+- **Desvios aceitos:** `docs/ARCHITECTURE.md` foi condensado na S17 (seções Pipeline de build, Fluxo de dados típico e Extensibilidade removidas; conteúdo coberto por README, roadmap e fluxo via gateways); seção Servidor MCP do README ficou como subseção de Configuração.
+- **Dívida fora de escopo:** UI de iniciativa cortada na viewport, adicionar entrada inacessível pela tela; validação manual usou REST para criar entradas.

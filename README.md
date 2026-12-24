@@ -154,7 +154,7 @@ python -c "import hashlib, secrets; t = secrets.token_urlsafe(32); print('token:
 #### Auditoria e Idempotência, resumo operacional
 - Mutações (`dice_roll`, `initiative_next`) são auditadas (`AuditLog`): `client_id`, `seat_id`, `role`, `action`, `status` (ok/error), `error_code`.
 - Leituras (`initiative_list`) não geram auditoria.
-- `idempotency_key` (por `client_id` + ação + args) evita re-execução em caso de falha de conexão ou replay acidental.
+- `idempotency_key` (escopo: `client_id` + ação + chave; mesmos args devolvem a resposta gravada, args diferentes geram conflito) evita re-execução em caso de falha de conexão ou replay acidental.
 
 ## Decisões
 
