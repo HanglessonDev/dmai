@@ -3,6 +3,8 @@ import json
 
 from fastapi.testclient import TestClient
 from mcp import Client
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.middleware.auth_context import auth_context_var
 
 from app.modules.mcp.server import build_server
 from app.modules.mcp.tools import VttTools
@@ -34,22 +36,35 @@ def test_mcp_endpoint_requires_bearer_token(make_dice_app):
 
 def test_mcp_server_lists_and_calls_tools(make_dice_app):
     app = make_dice_app(mcp_token="test-token")
-    server = build_server("test-token", VttTools(app.state.dice, app.state.initiative))
+    server = build_server("test-token", VttTools(app.state.dice_gateway, app.state.initiative_gateway, app.state.initiative))
 
     async def scenario():
-        async with Client(server, raise_exceptions=False) as client:
-            listed = await client.list_tools()
-            assert sorted(tool.name for tool in listed.tools) == ["dice_roll", "initiative_list", "initiative_next"]
-            roll = await client.call_tool("dice_roll", {"formula": "2d6+1", "author": "Agente"})
-            assert roll.is_error is False
-            assert roll.structured_content["formula"] == "2d6+1"
-            assert roll.structured_content["author"] == "Agente"
-            bad = await client.call_tool("dice_roll", {"formula": "1d0"})
-            assert bad.is_error is True and "invalid_formula:" in bad.content[0].text
-            listed_init = await client.call_tool("initiative_list", {})
-            assert listed_init.structured_content == {"turn": 0, "entries": []}
-            nxt = await client.call_tool("initiative_next", {})
-            assert nxt.structured_content == {"turn": None}
+        # Simula token válido
+        class DummyAuthUser:
+            def __init__(self, token):
+                self.access_token = token
+        token = AccessToken(
+            token="test-token",
+            client_id="gm-agent",
+            scopes=["vtt:access", "role:gm", "seat:gm"],
+            claims={"role": "gm", "seat_id": "gm"},
+        )
+        token_ctx = auth_context_var.set(DummyAuthUser(token))
+        try:
+            async with Client(server, raise_exceptions=False) as client:
+                listed = await client.list_tools()
+                assert sorted(tool.name for tool in listed.tools) == ["dice_roll", "initiative_list", "initiative_next"]
+                roll = await client.call_tool("dice_roll", {"formula": "2d6+1"})
+                assert roll.is_error is False
+                assert roll.structured_content["formula"] == "2d6+1"
+                bad = await client.call_tool("dice_roll", {"formula": "1d0"})
+                assert bad.is_error is True and "invalid_formula:" in bad.content[0].text
+                listed_init = await client.call_tool("initiative_list", {})
+                assert listed_init.structured_content == {"turn": 0, "entries": []}
+                nxt = await client.call_tool("initiative_next", {})
+                assert nxt.structured_content == {"turn": None}
+        finally:
+            auth_context_var.reset(token_ctx)
 
     asyncio.run(scenario())
 
@@ -83,7 +98,6 @@ def test_mcp_full_http_flow_with_session(make_dice_app):
         }
         notif_headers = {**auth_headers, "Mcp-Session-Id": session_id}
         notif_resp = client.post("/mcp/", json=notif, headers=notif_headers)
-        # O SDK pode aceitar 202 (accepted) ou 200 para notificações
         assert notif_resp.status_code in (200, 202)
 
         # 3. tools/list

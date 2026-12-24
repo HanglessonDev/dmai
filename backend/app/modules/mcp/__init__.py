@@ -12,7 +12,11 @@ from .tools import VttTools
 
 def register(app: FastAPI) -> None:
     settings = app.state.settings
-    tools = VttTools(app.state.dice, app.state.initiative)
+    tools = VttTools(
+        app.state.dice_gateway,
+        app.state.initiative_gateway,
+        app.state.initiative,
+    )
     server = build_server(
         settings.mcp_token,
         tools,

@@ -1,38 +1,59 @@
-"""Ferramentas MCP expostas pelo Caverna VTT."""
-
-from __future__ import annotations
 from typing import Literal
+
 from mcp.server.mcpserver.exceptions import ToolError
-from app.modules.dice import DiceError, DiceService, RollEnvelope
-from app.modules.initiative import InitiativeState
+
+from app.core.actors import Actor, ActionError
+from app.modules.dice import DiceGateway, RollEnvelope, DiceError
+from app.modules.initiative import InitiativeGateway, InitiativeState
+
 
 class VttTools:
-    def __init__(self, dice: DiceService, initiative: InitiativeState) -> None:
-        self._dice = dice
-        self._initiative = initiative
+    def __init__(
+        self,
+        dice_gateway: DiceGateway,
+        initiative_gateway: InitiativeGateway,
+        initiative_state: InitiativeState,
+    ) -> None:
+        self._dice_gateway = dice_gateway
+        self._initiative_gateway = initiative_gateway
+        self._initiative_state = initiative_state
 
     async def dice_roll(
         self,
+        actor: Actor,
+        *,
         formula: str,
-        author: str = "MCP",
         visibility: Literal["public", "gm_only"] = "public",
+        idempotency_key: str | None = None,
     ) -> RollEnvelope:
-        # Seed nunca vem do cliente MCP: seed é só teste/replay interno
-        # do DiceService (spec 0001). Quem chama não pré-computa rolagem.
         try:
-            return await self._dice.roll(
-                formula,
-                author=author,
+            return await self._dice_gateway.roll(
+                actor,
+                formula=formula,
                 visibility=visibility,
+                idempotency_key=idempotency_key,
             )
+        except ActionError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}")
         except DiceError as exc:
-            raise ToolError(f"{exc.code.value}: {exc.message}") from exc
+            raise ToolError(f"{exc.code.value}: {exc.message}")
 
-    async def initiative_list(self) -> dict[str, object]:
+    async def initiative_list(self, actor: Actor) -> dict[str, object]:
         return {
-            "turn": self._initiative.turn,
-            "entries": [entry.model_dump() for entry in self._initiative.list()],
+            "turn": self._initiative_state.turn,
+            "entries": [entry.model_dump() for entry in self._initiative_state.list()],
         }
 
-    async def initiative_next(self) -> dict[str, int | None]:
-        return {"turn": self._initiative.next_turn()}
+    async def initiative_next(
+        self,
+        actor: Actor,
+        *,
+        idempotency_key: str | None = None,
+    ) -> dict[str, int | None]:
+        try:
+            return await self._initiative_gateway.next_turn(
+                actor,
+                idempotency_key=idempotency_key,
+            )
+        except ActionError as exc:
+            raise ToolError(f"{exc.code}: {exc.message}")
