@@ -43,7 +43,8 @@ module = Module(
 
 ```
 backend/app/modules/initiative/
-└── __init__.py          # Module + register() + Entry/EntryCreate/InitiativeState
+├── __init__.py          # Module + register() + Entry/EntryCreate/InitiativeState
+└── gateway.py           # InitiativeGateway: mutações e broadcast
 ```
 
 **Rotas:**
@@ -59,6 +60,7 @@ backend/app/modules/initiative/
 ```
 backend/app/modules/dice/
 ├── __init__.py     # Module + register(): rotas REST, handler WS dice.roll, app.state.dice (composition root)
+├── gateway.py      # DiceGateway: rota de mutação + autorização + broadcast + rate limit
 ├── ports.py        # DiceEngine (Protocol), EngineError, VerifyResult — contrato do domínio
 ├── service.py      # DiceService: roll / history / verify / info (depende só do port)
 ├── engine.py       # adapter do astragal (único arquivo que importa a lib)
@@ -75,14 +77,7 @@ backend/app/modules/dice/
 - `GET  /packs` - biblioteca/versão/packs carregados
 
 **Estado:** `app.state.dice: DiceService` (API pública para outros módulos).
-O módulo é dono da tabela `dice_rolls`; o record `astragal-record/1` é a fonte de
-verdade. O cliente nunca calcula resultado — `frontend/src/lib/dice.js` só faz
-validação consultiva de sintaxe.
-
-**Frontend dice:** `frontend/src/lib/dice-animation.js` (animação 2D determinística),
-`frontend/src/lib/components/DiceTray2D.svelte` (usa animação 2D, sem RNG, valor final
-sempre do record). O papel GM/jogador vem de `frontend/src/lib/stores/auth.svelte.js`;
-o `DiceBar` mostra o toggle **“Só para mim”** só para GM e o `RollFeed` marca `gm_only`.
+O `DiceGateway` (`app.state.dice_gateway`) é o caminho único de mutação para REST, WS e MCP.
 
 ---
 
@@ -90,77 +85,37 @@ o `DiceBar` mostra o toggle **“Só para mim”** só para GM e o `RollFeed` ma
 
 ### Papéis / autenticação de GM (`auth.py`)
 
-Camada única e reutilizável por qualquer módulo (dados, chat sussurrado, fog etc.):
+Camada única e reutilizável por qualquer módulo:
 
-- `AuthService` (`app.state.auth`): senha do Mestre definida **uma vez** pela UI no
-  computador do servidor (localhost; mín. 4 caracteres), hash PBKDF2-SHA256 persistido
-  na tabela `core_auth` (SQLite via `sqlite3`; fallback em memória se o banco não for
-  SQLite). Sem variável de ambiente obrigatória.
-- Login emite cookie `vtt_gm_session` HttpOnly/SameSite=Lax assinado com HMAC-SHA256.
-- `request_is_gm(request) -> bool` para rotas REST; no WebSocket o papel é fixado no
-  `Hub.connect(websocket, role="gm"|"player")` a partir do cookie e consultado por
-  `Hub.role_of(websocket)`.
-- Rotas core: `GET /api/auth/session` (`{role, gm_configured, setup_allowed}`),
-  `POST /api/auth/gm/setup`, `POST /api/auth/gm/login`, `POST /api/auth/gm/logout`.
-- Para restringir broadcast a um papel: `hub.broadcast(msg, roles={"gm"})`.
-- **Frontend:** `lib/stores/auth.svelte.js` espelha a sessão; `TopBar.svelte` concentra
-  o modal de senha/entrar/sair. Ao trocar de papel, `App.svelte` reabre o WS e recarrega
-  o histórico.
+- `AuthService` (`app.state.auth`): senha do Mestre persistida na tabela `core_auth`.
+- `request_is_gm(request) -> bool` para rotas REST.
+- `Hub.connect(websocket, role="gm"|"player")` para WebSockets.
 
 ### Registry (`registry.py`)
 
 - `Registry.add(Module)` — registra módulo
-- `Registry.resolve(enabled: list[str])` — resolve dependências (topological order)
-- `Registry.mount(app, enabled)` — monta rotas/eventos dos módulos habilitados
-
-**Erros:**
-- `UnknownModuleError` — módulo não registrado
-- `MissingDependencyError` — dependência não encontrada
-- `CircularDependencyError` — ciclo detectado
+- `Registry.resolve(enabled: list[str])` — resolve dependências
 
 ### Eventos (`events.py`)
+Dispatcher de eventos WebSocket.
 
-Dispatcher de eventos WebSocket por **tabela** (não if-else):
+### Actors (`actors.py`)
+- `Actor`: `client_id`, `seat_id`, `role`, `author`, `transport`, `rate_key`.
+- Fábricas para MCP, REST e WS.
 
-```python
-# registrar handler
-dispatcher.on("chat", handler_chat)
+### Auditoria (`audit.py`)
+- `AuditLog`: `start()`/`finish()` para mutações; campos `client_id`, `action`, `status` (ok/error), `error_code`, `idempotency_key_hash`.
 
-# disparar evento
-await dispatcher.dispatch("chat", {"text": "oi"}, websocket, app)
-```
-
-Handlery recebem: `(payload: dict, websocket, app)`
+### Idempotência (`idempotency.py`)
+- Store em memória ou SQLite para ações mutáveis.
 
 ---
 
 ## WebSocket (`/ws`)
 
-Conexão única por jogador. O `Hub` gerencia:
-
-- `connect(ws, role="player")` - aceita, adiciona ao set e registra o papel
-- `disconnect()` - remove (cliente e papel)
-- `role_of(ws)` - papel da conexão (`"gm"` / `"player"`)
-- `broadcast(message, exclude=None, roles=None)` - envia para todos ou só para os papéis em `roles` (ex.: `roles={"gm"}`)
-- `send(ws, message)` - envia a um cliente
-
-**Mensagens (JSON):**
-
-```json
-{"type": "chat", "text": "oi", "author": "Jogador"}
-{"type": "welcome", "text": "Conectado ao servidor."}
-{"type": "dice.result", "request_id": "c-1", "author": "Jogador", "visibility": "public", "roll": { "...": "RollEnvelope" }}
-{"type": "dice.error", "request_id": "c-1", "code": "invalid_formula", "message": "...", "position": 3}
-```
-
-Cliente → servidor:
-
-```json
-{"type": "dice.roll", "request_id": "c-1", "expr": "2d6+1", "visibility": "public"}
-```
-
-`visibility` pode ser `"gm_only"`: só aceito de conexão GM e o `dice.result` é
-entregue apenas a conexões GM (`hub.broadcast(..., roles={"gm"})`).
+Hub de conexões:
+- `broadcast(message, exclude=None, roles=None)` - envia para todos ou só para papéis em `roles` (ex.: `roles={"gm"}`).
+- `send(ws, message)` - envia a um cliente.
 
 ---
 
@@ -170,93 +125,37 @@ Variáveis `VTT_*` via `.env`:
 
 ```python
 class Settings(BaseSettings):
-    enabled_modules: tuple[str, ...] = ("initiative", "dice", "mcp")  # módulos ativos
-    mcp_token: str = ""                                    # Bearer MCP; vazio rejeita tudo
+    enabled_modules: tuple[str, ...] = ("initiative", "dice", "mcp")
+    mcp_token: str = ""                                    # legado; vale se mcp_tokens vazio
+    mcp_tokens: list[McpClientConfig] = []                 # Registro de clientes (JSON)
     mcp_issuer_url: str = "http://localhost:8000"          # metadata OAuth MCP
     mcp_resource_url: str = "http://localhost:8000/mcp/"   # metadata OAuth MCP
-    dice_max_dice: int = 100                               # guarda do dice
-    dice_rate_limit: str = "10/10s"                        # token bucket por conexão
-    dice_3d: Literal["off", "on", "auto"] = "auto"         # exposto em /api/config
-    database_url: str = "sqlite:///backend/vtt.db"         # local / Postgres
-    frontend_dist: Path = <repo>/frontend/dist             # build estático
-    assets_dir: Path = backend/assets                      # mapas, tokens
-    max_connections: int = 200
+    dice_rate_limit: str = "10/10s"                        # limite de rolagens por ator
+    database_url: str = "sqlite:///backend/vtt.db"
+    # ...
 ```
-
-Rotas core: `GET /api/health` (módulos montados + conexões), `GET /api/config`
-(`{"dice_3d": ...}`) e `/api/auth/*` (sessão/papéis do Mestre; ver Core).
 
 ---
 
-## Pipeline de build
-
-```
-frontend/src/*.svelte → frontend/dist/ → servido por FastAPI StaticFiles
-                      ↑
-                      npm run build / vite build
-```
-
-**Hospedagem:**
-- `make dev` → backend :8000 + frontend :5173 (hot reload)
-- `make build` → `frontend/dist/` estático
-- Desdobramento: `uvicorn backend.app.main:app` ou Docker
-
----
-
-## Fluxo de dados típico
-
-1. **Cliente** → WebSocket envia `{"type": "dice.roll", "request_id": "c-1", "expr": "2d6+1"}`
-2. **Backend** → `dispatcher.dispatch("dice.roll", ...)`
-3. **Handler do módulo dice** → valida guardas, chama o astragal, persiste em SQLite
-4. **Broadcast** → todos recebem `dice.result` com o mesmo record (fonte de verdade)
-5. **Erro** → só quem pediu recebe `dice.error` (sem broadcast, sem persistir)
-
----
-
-### Módulo `mcp` (spec 0002)
+## Módulo `mcp` (specs 0002 e 0003)
 
 ```
 backend/app/modules/mcp/
-├── __init__.py     # Module + register(): monta /mcp, app.state.mcp + mcp_session_manager
-├── auth.py         # StaticTokenVerifier (hmac.compare_digest, scope gm, token vazio ⇒ rejeita tudo)
-├── server.py       # build_server(token, tools, *, issuer_url, resource_url) com MCPServer, AuthSettings, required_scopes=["gm"], validate_token_resource=False
-└── tools.py        # VttTools: dice_roll, initiative_list, initiative_next; DiceError ⇒ ToolError("codigo: mensagem")
+├── __init__.py     # Module + register(): constrói RegistryTokenVerifier, VttTools, build_server, monta /mcp
+├── auth.py         # RegistryTokenVerifier, StaticTokenVerifier (legado)
+├── server.py       # build_server(verifier, tools, ...), adaptador leem get_access_token()
+└── tools.py        # VttTools: recebe gateways, métodos recebem Actor explícito
 ```
 
 **Arquivos e responsabilidades:**
-- `auth.py`: `StaticTokenVerifier` compara o Bearer token em tempo constante (`hmac.compare_digest`); se `VTT_MCP_TOKEN` vazio, rejeita qualquer token; token válido devolve `AccessToken(token=..., client_id="mcp-agent", scopes=["gm"])`.
-- `tools.py`: `VttTools(dice, initiative)` expõe três tools assíncronas:
-  - `dice_roll(formula, author="MCP", visibility="public"|"gm_only") -> RollEnvelope` — delega a `DiceService.roll`; `DiceError` vira `ToolError(f"{code}: {message}")`.
-  - `initiative_list() -> {"turn": int, "entries": [...]}` — serializa `InitiativeState.list()` (ordenado por `value` desc).
-  - `initiative_next() -> {"turn": int | None}` — delega a `InitiativeState.next_turn()`.
-- `server.py`: `build_server(token, tools)` cria `MCPServer(name="caverna-vtt", token_verifier=StaticTokenVerifier(token), auth=AuthSettings(issuer_url=..., resource_server_url=..., required_scopes=["gm"], validate_token_resource=False))` e registra as três tools via `add_tool`.
-- `__init__.py`: `register(app)` obtém `settings.mcp_token`, cria `VttTools(app.state.dice, app.state.initiative)`, chama `build_server`, monta `app.mount("/mcp", server.streamable_http_app(streamable_http_path="/", json_response=True))` e guarda `app.state.mcp` e `app.state.mcp_session_manager`. `Module(name="mcp", depends_on=("dice","initiative"), provides=("mcp",))`.
+- `auth.py`: `RegistryTokenVerifier` armazena `token_sha256`, valida `client_id` e emite `AccessToken` com `vtt:access` e papéis. `StaticTokenVerifier` é legado interno.
+- `tools.py`: `VttTools` expõe `dice_roll`, `initiative_list`, `initiative_next` delegando aos gateways (`DiceGateway`, `InitiativeGateway`) com `Actor` extraído do contexto.
+- `server.py`: `build_server` recebe `verifier`, constrói `MCPServer`, registra tools com adaptadores que extraem identidade via `get_access_token()`.
+- `__init__.py`: Monta `RegistryTokenVerifier` (escolhe entre registro e legado), instancia `VttTools` (com `dice_gateway`, `initiative_gateway`, `initiative`), chama `build_server`.
 
-**Wiring em `main.py`:** `mcp.module` incluído em `default_modules()`; lifespan executa `session_manager.run()` uma vez se `app.state.mcp_session_manager` existir.
+**Fluxo:** cliente MCP → `Bearer` → `RegistryTokenVerifier` → `AccessToken` → adaptador → `Actor` → `VttTools` → gateway → serviço/estado → auditoria/broadcast.
 
-**Configuração:** `VTT_MCP_TOKEN` (obrigatório; vazio ⇒ rejeita tudo), `VTT_MCP_ISSUER_URL` (default `http://localhost:8000`), `VTT_MCP_RESOURCE_URL` (default `http://localhost:8000/mcp/`).
-
-**Fluxo:** cliente MCP (OpenCode/Claude) → `POST /mcp/` com `Authorization: Bearer <token>` → tool → `DiceService`/`InitiativeState`. `/mcp` sem barra ⇒ 307 para `/mcp/`; sem token/token errado ⇒ 401; `/mcp/` exige barra final.
-
-**Nota de fase atual:** token estático único (todo agente é GM), tools chamam serviços direto — gaps de rate-limit/broadcast WS/gm_only/autor estão no roadmap `docs/ROADMAP-AGENTES.md`.
-
----
-
-## Extensibilidade (fundo)
-
-### Fase 1 (atual)
-- Registry + Module `initiative`
-- WS + dispatcher
-- Servidor MCP (spec 0002) — Streamable HTTP, Bearer estático GM, tools dice/initiative
-
-### Fase 2
-- Pacotes de conteúdo JSON + checksum
-- `enabled` + `previousDefinition` (CozyVTT)
-- Módulo `campaign` com assets
-
-### Fase 3  
-- Mods externos (zip + `mod.toml` + `modApi`)
-- Marketplace
+**Wiring:** `mcp.module` incluído em `default_modules()`.
 
 ---
 
@@ -264,5 +163,3 @@ backend/app/modules/mcp/
 
 - ADR 0001: `docs/adr/0001-arquitetura-modular.md`
 - ADR 0002: `docs/adr/0002-deploy-e-frontend.md`
-- Mapa de leitura: `docs/mapa-de-leitura-vtt.md`
-- Frontend code: `frontend/src/lib/`

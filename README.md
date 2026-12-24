@@ -91,27 +91,70 @@ cd backend && uv run python -m dmai extract --help
 | Variável | Padrão | Uso |
 |---|---|---|
 | `VTT_ENABLED_MODULES` | `initiative,dice,mcp` | módulos internos ativos (lista ou `a,b`) |
-| `VTT_MCP_TOKEN` | vazio | token Bearer do servidor MCP; vazio rejeita todas as requisições |
-| `VTT_MCP_ISSUER_URL` | `http://localhost:8000` | issuer OAuth/OIDC do servidor MCP (metadata) |
-| `VTT_MCP_RESOURCE_URL` | `http://localhost:8000/mcp/` | resource server URL do MCP (audience do token) |
+| `VTT_MCP_TOKEN` | vazio | token Bearer legado do MCP; só vale se `VTT_MCP_TOKENS` estiver vazio; identidade `mcp-agent`/`gm`. |
+| `VTT_MCP_TOKENS` | vazio | JSON com clientes MCP e `token_sha256`; recomendado para produção. |
+| `VTT_DICE_RATE_LIMIT` | `10/10s` | limite de rolagens por ator. |
 | `VTT_DATABASE_URL` | `sqlite:///backend/vtt.db` | SQLite local / Postgres nuvem |
 | `VTT_FRONTEND_DIST` | `frontend/dist` | build estático servido |
 | `VTT_ASSETS_DIR` | `backend/assets` | mapas e tokens |
 | `VTT_MAX_CONNECTIONS` | `200` | limite do hub WS |
 
-## Servidor MCP (agentes)
+### Servidor MCP (agentes)
 
-O backend expõe um servidor MCP (Streamable HTTP) em `http://127.0.0.1:8000/mcp/`
-(barra final obrigatória). Configure um token secreto e suba o servidor:
+#### Endpoint e Transporte
+- Streamable HTTP em `http://127.0.0.1:8000/mcp/`.
+- Cliente envia `Authorization: Bearer <token-gerado>`.
+- `/mcp` sem barra final redireciona para `/mcp/`.
+- Sem token, token inválido ou nenhum cliente configurado: `401`.
 
+#### Registro de Clientes Recomendado
+- O servidor armazena apenas o `SHA-256` do token em `VTT_MCP_TOKENS`.
+- O token puro reside apenas no cliente MCP.
+- Exemplo de JSON (uma linha) com dois clientes:
+  ```json
+  [
+    {"client_id": "agente-gm", "seat_id": "gm", "role": "gm", "token_sha256": "<sha256-hex-de-64-caracteres>"},
+    {"client_id": "agente-alaric", "seat_id": "alaric", "role": "player", "token_sha256": "<sha256-hex-de-64-caracteres>"}
+  ]
+  ```
+- Regras de validação: `client_id` e `seat_id` minúsculos (`[a-z0-9][a-z0-9_-]{0,63}`); `role` é `gm` ou `player`; `token_sha256` é hex minúsculo (64 chars); hash repetido é inválido; `seat` único por `client_id`.
+
+#### Geração de Token e Hash
+Use este comando para gerar credenciais:
 ```bash
-export VTT_MCP_TOKEN="troque-este-token"
-uv run --directory backend uvicorn app.main:app --reload
+python -c "import hashlib, secrets; t = secrets.token_urlsafe(32); print('token:', t); print('sha256:', hashlib.sha256(t.encode()).hexdigest())"
 ```
+- `token` → cliente MCP.
+- `sha256` → `VTT_MCP_TOKENS`.
+- **Nunca commite** segredos ou arquivos `.env` com tokens reais.
 
-O cliente MCP envia `Authorization: Bearer $VTT_MCP_TOKEN`. Tools disponíveis:
-`dice_roll`, `initiative_list` e `initiative_next`. Sem `VTT_MCP_TOKEN` ou com token
-errado o endpoint responde 401; somente Host localhost é aceito na fase 1.
+#### Legado
+- `VTT_MCP_TOKEN` permanece aceito apenas se `VTT_MCP_TOKENS` estiver vazio.
+- Identidade fixa: `client_id="mcp-agent"`, `seat="gm"`, `role="gm"`.
+- Definir legado e registro simultaneamente causa erro de inicialização.
+- Migração: adicione o cliente no registro, atualize o cliente MCP, e remova `VTT_MCP_TOKEN`.
+
+#### Rotação e Revogação
+- Rotação: adicione nova entrada (mesmo ID/seat/role, novo hash); reinicie; atualize o cliente; remova hash antigo; reinicie.
+- Revogação: remova a entrada e reinicie.
+
+#### Tools e Permissões
+| Tool | Argumentos | Permissões |
+|---|---|---|
+| `dice_roll` | `formula` (obr), `visibility` (opt, public/gm_only, def: public), `idempotency_key` (opt) | GM e player no `public`; só GM no `gm_only` |
+| `initiative_list` | — | GM e player |
+| `initiative_next` | `idempotency_key` (opt) | só GM |
+
+#### Identidade e Schema
+- `author`, `seed`, `actor`, `role`, `seat` **não são argumentos**. Identidade é extraída do `Bearer` token.
+- Rolagens públicas geram broadcast `dice.result` via WebSocket.
+- `gm_only` visível apenas por GMs no WebSocket.
+- `rate_limit` (via `VTT_DICE_RATE_LIMIT`) aplicado por `client_id`.
+
+#### Auditoria e Idempotência, resumo operacional
+- Mutações (`dice_roll`, `initiative_next`) são auditadas (`AuditLog`): `client_id`, `seat_id`, `role`, `action`, `status` (ok/error), `error_code`.
+- Leituras (`initiative_list`) não geram auditoria.
+- `idempotency_key` (por `client_id` + ação + args) evita re-execução em caso de falha de conexão ou replay acidental.
 
 ## Decisões
 
