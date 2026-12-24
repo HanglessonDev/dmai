@@ -260,3 +260,79 @@ def test_mcp_registry_player_token_is_restricted(make_dice_app):
     assert "forbidden" in gm_only["content"][0]["text"]
     assert next_turn["isError"] is True
     assert "forbidden" in next_turn["content"][0]["text"]
+
+
+def test_mcp_player_public_roll_broadcasts_and_gm_only_does_not(make_dice_app):
+    app = make_dice_app(
+        mcp_token="",
+        mcp_tokens=[_mcp_client("alaric-agent", "alaric", "player", PLAYER_TOKEN)],
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        with client.websocket_connect("/ws") as ws:
+            assert ws.receive_json()["type"] == "welcome"
+
+            forbidden = _call_tool_http(
+                client,
+                PLAYER_TOKEN,
+                "dice_roll",
+                {"formula": "1d6", "visibility": "gm_only"},
+            )
+            assert forbidden["isError"] is True
+            assert "forbidden" in forbidden["content"][0]["text"]
+
+            public = _call_tool_http(
+                client,
+                PLAYER_TOKEN,
+                "dice_roll",
+                {"formula": "1d6", "visibility": "public"},
+            )
+            assert public["isError"] is False
+            roll = _structured_content(public)
+            assert roll["author"] == "alaric-agent"
+
+            message = ws.receive_json()
+
+    assert message["type"] == "dice.result"
+    assert message["author"] == "alaric-agent"
+    assert message["visibility"] == "public"
+    assert message["roll"]["id"] == roll["id"]
+    assert message["roll"]["author"] == "alaric-agent"
+    assert message["roll"]["formula"] == "1d6"
+
+
+def test_mcp_rate_limit_blocks_extra_roll(make_dice_app):
+    app = make_dice_app(
+        mcp_token="",
+        mcp_tokens=[_mcp_client("alaric-agent", "alaric", "player", PLAYER_TOKEN)],
+        dice_rate_limit="1/60s",
+    )
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        first = _call_tool_http(
+            client,
+            PLAYER_TOKEN,
+            "dice_roll",
+            {"formula": "1d6", "visibility": "public"},
+        )
+        second = _call_tool_http(
+            client,
+            PLAYER_TOKEN,
+            "dice_roll",
+            {"formula": "1d6", "visibility": "public"},
+        )
+
+    assert first["isError"] is False
+    assert _structured_content(first)["author"] == "alaric-agent"
+    assert second["isError"] is True
+    assert "rate_limited" in second["content"][0]["text"]
+
+    entries = [
+        entry
+        for entry in app.state.audit_log.recent(10)
+        if entry.client_id == "alaric-agent" and entry.action == "dice_roll"
+    ]
+    assert len(entries) == 2
+    assert [entry.status for entry in entries].count("ok") == 1
+    assert any(
+        entry.status == "error" and entry.error_code == "rate_limited"
+        for entry in entries
+    )
